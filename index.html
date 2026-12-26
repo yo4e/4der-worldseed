@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f8f9f4">
-<meta name="description" content="ことばと小さな種から、歩ける島をつくる。地形に合わせて港と村、丘の建物を結ぶ道を生成する 4der の実験。">
+<meta name="description" content="Worldseed は4der向けの独立した実験プロトタイプです。ひと筆から歩ける島をつくり、村の家や丘の建物に入ってみよう。">
 <link rel="icon" href="assets/seed.svg">
-<title>Worldseed — 4der の島づくり</title>
+<title>Worldseed｜4der向け実験プロトタイプ</title>
 <link rel="stylesheet" href="ui/style.css">
 </head>
 <body>
 <header>
   <img src="assets/seed.svg" width="38" height="38" alt="">
-  <strong>Worldseed</strong><span class="badge">4der</span>
+  <div class="brand"><strong>Worldseed</strong><span class="badge">4der向け実験プロトタイプ</span></div>
   <div class="divider"></div>
   <span id="title"></span>
   <div class="stretch"></div>
@@ -31,6 +31,7 @@
   <div id="views" class="glass">
    <button id="orbit" data-i="orbit">俯瞰</button>
    <button id="walk" data-i="walk">歩く</button>
+   <button id="indoors" data-i="door">建物に入る</button>
    <button id="tour" data-i="route">道を巡る</button>
   </div>
   <button id="toggle" data-i="tools" class="glass" aria-label="設定の開閉"></button>
@@ -46,7 +47,11 @@
   </div>
   <div id="stick" hidden><span></span></div>
   <canvas id="map" width="288" height="288" hidden aria-label="現在位置"></canvas>
-  <div id="inspect" hidden></div>
+  <div id="roomAction" class="glass" hidden>
+   <b id="roomLabel"></b>
+   <button id="enterRoom" class="primary" data-i="door">入る</button>
+   <button id="leaveRoom" class="primary" data-i="door">外に出る</button>
+  </div>
   <div id="dock">
    <div id="suggestions"></div>
    <form id="ask">
@@ -141,6 +146,13 @@
   </div>
  </aside>
 </main>
+<dialog id="roomDialog" aria-labelledby="visitTitle">
+ <div class="heading"><h2 id="visitTitle">建物に入る</h2><button class="close" aria-label="閉じる" data-i="close"></button></div>
+ <p>行き先を選ぶと玄関から歩いて入ります。自分で扉をくぐるなら「玄関へ」を選んでください。</p>
+ <div id="roomList"></div>
+ <p id="roomWarning" hidden>「入室不可」の建物は壁や扉の形、配置などが標準と異なります。Little L の編集を確認してください。</p>
+ <p>扉は近づくと開きます。中ではドラッグで見回し、WASD・矢印キーか画面のスティックで移動できます。</p>
+</dialog>
 <dialog id="fileDialog">
  <div class="heading"><h2>保存と共有</h2><button class="close" data-i="close" aria-label="閉じる"></button></div>
  <p id="saved"></p>
@@ -158,7 +170,8 @@
 </dialog>
 <dialog id="guide">
  <div class="heading"><h2>ひとつの種から、歩ける島へ</h2><button class="close" data-i="close" aria-label="閉じる"></button></div>
- <p>種の番号と地形を変えると、港と村、白樺の庭、海の見える丘を置き直し、歩ける道を引きます。</p>
+ <p>Worldseed は4der向けの独立した実験プロトタイプです。種の番号と地形を変えると、港と村、白樺の庭、海の見える丘を置き直し、歩ける道を引きます。</p>
+ <h3>建物に入る</h3><p>村の3軒と丘の建物の1階に入れます。歩いて玄関に近づくと扉が開きます。そのまま進むか「入る」を押してください。玄関と部屋では E キーでも出入りできます。</p>
  <h3>島を描く</h3><p>「世界」→「ひと筆で島を描く」で地図に線を引くと、その線を中心に陸地が育ちます。線は中央に寄せて大きさをそろえます。手描きの島では共有リンクにもこの線が入ります。</p>
  <h3>場所を探す</h3><p>「海辺の村と静かな庭」と入力すると、希望に合う候補を実際に生成して比較できます。「建物」の工房ではオリジナルの造形も持ち込めます。</p>
  <h3>島を歩く</h3>

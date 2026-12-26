@@ -1,6 +1,6 @@
 # 手元のブラウザに、別のプログラムから島をつくる
 
-[4der Worldseed](README.md)　·　[サーバー](partner.mjs)　·　[コマンドライン](partner-client.mjs)　·　[世界の編集処理](lib/world.mjs)
+[Worldseed｜4der向け実験プロトタイプ](README.md)　·　[サーバー](partner.mjs)　·　[コマンドライン](partner-client.mjs)　·　[世界の編集処理](lib/world.mjs)
 
 ローカル連携を使うと、同じコンピューター上のプログラムから「島を春の岬に替えて、丘に灯台を置く」といった変更を実行できる。画面側が新しい版を取得して島を描き直す。外部 AI が使える命令も人が実行する JSON と同じ。AI サービスへの登録や接続は必要ない。
 

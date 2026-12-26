@@ -1,4 +1,5 @@
 const paths={
+door:'M2 21h20M6 21V4h12v17M6 4l8-2v20l-8-1M11 12v.5',
 pencil:'M4 16 16 4l4 4L8 20l-5 1Zm10-10 4 4m-7 10h10',
 undo:'M8 4 3 9l5 5M4 9h10a6 6 0 0 1 0 12h-3',
 redo:'M16 4l5 5-5 5m4-5H10a6 6 0 0 0 0 12h3',

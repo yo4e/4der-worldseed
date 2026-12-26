@@ -1,17 +1,29 @@
 import {add,sub,mul,unit,lerp,clamp,smooth} from '../lib/geometry.mjs';
+import {allowed,roomFloor} from '../lib/rooms.mjs';
+import {Visit} from './visit.mjs';
 import {camera} from './render.mjs';
 
 export function floor(world,x,z){
   const p=world.props.pier;
   if(p && Math.abs(x-p.x)<p.halfWidth && z>=p.minZ && z<=p.maxZ)return p.y;
-  return world.island.height(x,z);
+  const land=world.island.height(x,z);
+  for(const r of world.props.rooms??[]){
+    if(Math.abs(x-r.x)>3||Math.abs(z-r.z)>3)continue;
+    const y=roomFloor(r,x,z,land);
+    if(y!==land)return y;
+  }
+  return land;
 }
-export function clear(world,x,z){
+export function clear(world,x,z,visit=null){
   const {hill,garden}=world.island.sites;
-  if(Math.hypot(x-hill.x,z-hill.z)<2.29)return false;
+  const active=visit?.room;
+  if(active&&!allowed(active,visit.blocks,x,z))return false;
+  const tower=world.props.rooms?.find(r=>r.tower)??hill;
+  if(!active?.tower&&Math.hypot(x-tower.x,z-tower.z)<2.29)return false;
   if(Math.abs(x-garden.x)<1.55&&Math.abs(z-garden.z-3)<.6)return false;
   for(const t of world.trees)if(Math.hypot(t.x-x,t.z-z)<.38)return false;
   for(const h of world.props.homes){
+    if(active?.id===h.id)continue;
     const dx=x-h.x,dz=z-h.z,c=Math.cos(h.yaw),s=Math.sin(h.yaw);
     if(Math.abs(dx*c-dz*s)<h.width/2+.18&&Math.abs(dx*s+dz*c)<h.depth/2+.18)return false;
   }
@@ -33,7 +45,8 @@ export function trail(points) {
 }
 
 export class Explorer{
-  constructor(canvas,notify){
+  constructor(canvas,notify,upload=()=>{}){
+    this.visit=new Visit(this,upload);
     this.canvas=canvas;
     this.keys=new Set();
     this.stick=[0,0];
@@ -44,6 +57,7 @@ export class Explorer{
   attach(world,reset=false){
     const old=this.world;this.world=world;
     if(!old||reset)this.home();
+    else if(this.visit.reattach(old))return;
     else if(old.island!==world.island){
       if(this.mode==='tour')this.tour(this.site);
       else if(this.mode==='walk')this.walk(this.site||'port');
@@ -52,7 +66,7 @@ export class Explorer{
     }
   }
   update(mode,site){
-    this.mode=mode;this.site=site;this.notify();
+    this.mode=mode;this.site=site;this.visit.guide=null;this.visit.sync();this.notify();
   }
   home(){
     // Keep a long southern tip and its harbour clear of the command bar.
@@ -94,16 +108,23 @@ export class Explorer{
   move(dt){
     const k=code=>+(this.keys.has('Key'+code)||this.keys.has('Arrow'+({W:'Up',A:'Left',S:'Down',D:'Right'})[code]));
     const f=k('W')-k('S')-this.stick[1],r=k('D')-k('A')+this.stick[0];
-    if(!f&&!r)return;
+    if(!f&&!r){this.visit.step(dt);return}
+    this.visit.guide=null;
     if(this.mode==='tour')this.disembark();
     if(this.mode!=='walk')this.walk(this.site||'port');
     const a=this.yaw, speed=(this.keys.has('ShiftLeft')?6:3.65)*dt/Math.max(1,Math.hypot(f,r));
     const dx=(Math.cos(a)*r-Math.sin(a)*f)*speed,dz=(-Math.sin(a)*r-Math.cos(a)*f)*speed;
-    const [x,z]=this.foot,h=floor(this.world,x,z);
-    for(const [nx,nz] of [[x+dx,z+dz],[x+dx,z],[x,z+dz]]){
-      const next=floor(this.world,nx,nz);
-      if(next>.01&&Math.abs(next-h)<.25+1.2*Math.hypot(x-nx,z-nz)&&clear(this.world,nx,nz)){
-        this.foot=[nx,nz];break;
+    const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.052));
+    for(let i=0;i<steps;i++){
+      this.visit.sync();
+      const [x,z]=this.foot,h=floor(this.world,x,z);
+      const a=dx/steps,b=dz/steps;
+      for(const [nx,nz] of [[x+a,z+b],[x+a,z],[x,z+b]]){
+        if(x===nx&&z===nz)continue;
+        const next=floor(this.world,nx,nz);
+        if(next>.01&&Math.abs(next-h)<.25+1.2*Math.hypot(x-nx,z-nz)&&clear(this.world,nx,nz,this.visit)){
+          this.foot=[nx,nz];break;
+        }
       }
     }
   }
@@ -111,6 +132,7 @@ export class Explorer{
     const w=this.canvas.clientWidth,h=this.canvas.clientHeight;
     const aspect=w/h;
     this.move(dt);
+    this.visit.sync();
     let eye,aim,fov=.82;
     const c=Math.cos(this.pitch),s=Math.sin(this.pitch);
     const axis=[Math.sin(this.yaw)*c,s,Math.cos(this.yaw)*c];
@@ -122,9 +144,10 @@ export class Explorer{
       eye[1]=Math.max(eye[1],this.world.island.height(eye[0],eye[2])+1.35,1.45);
     }else if(this.mode==='walk'){
       const [x,z]=this.foot;
-      eye=[x,floor(this.world,x,z)+1.63,z];
+      const reach=this.visit.swing/(Math.PI/2);
+      eye=[x,floor(this.world,x,z)+1.63-.18*reach,z];
       aim=add(eye,[-axis[0],s,-axis[2]]);
-      fov=1.11;
+      fov=1.11+reach*(aspect<1? .46:.19);
     }else{
       const end=Math.max(1,this.path.total-(this.site==='hill'?3.9:1.4));
       if(!this.paused)this.distance=Math.min(end,this.distance+dt*3.8);
@@ -159,6 +182,7 @@ export class Explorer{
       const before=pointers.size===2?pinch():0;
       const p=pointers.get(e.pointerId),dx=e.clientX-p.x,dy=e.clientY-p.y;
       p.x=e.clientX;p.y=e.clientY;
+      if(dx||dy)this.visit.guide=null;
       if(before){this.zoom(before/Math.max(1,pinch()));return}
       if(this.mode==='tour')this.disembark();
       const orbit=this.mode==='orbit';

@@ -1,3 +1,4 @@
+import {roomNames} from '../lib/rooms.mjs';
 import {drawingControls} from './drawing.mjs';
 import {searchControls,workshopControls} from './workshop.mjs';
 import {readWishes} from '../lib/search.mjs';
@@ -26,7 +27,8 @@ const token=location.hostname==='127.0.0.1'?params.get('partner'):null;
 window.addEventListener('hashchange',()=>location.reload());
 const deskMode=params.get('demo')==='desk'&&!token;
 const drawMode=params.has('draw')&&!token&&!deskMode;
-const shared=params.get('island')||deskMode||drawMode;
+const houseMode=params.get('demo')==='house'&&!token&&!drawMode;
+const shared=params.get('island')||deskMode||drawMode||houseMode;
 if(token)history.replaceState(null,'',location.pathname);
 const undo=[],redo=[];
 let works,showSearch,world,painter,explorer,active='world',busy=false,stopped=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -218,7 +220,60 @@ function setupControls(){
     explorer.stick=[x/length,y/length];
     $('stick').firstChild.style.transform='translate('+x/length*34+'px,'+y/length*34+'px)';
   }
-  noteControls();fileControls();codeControls();
+  roomControls();noteControls();fileControls();codeControls();
+}
+function roomControls(){
+  const dlg=$('roomDialog');
+  const places={west:'村の西',east:'村の東',north:'村の北',mill:'丘の風車',beacon:'丘の灯台',observatory:'丘の天文台'};
+  function open(key,enter){
+    const r=world.props.rooms.find(v=>v.key===key);
+    dlg.close();
+    if(!r)return toast('建物が変わりました。もう一度選んでください。');
+    if(!explorer.visit.porch(r,enter))toast('玄関に着きました。扉に向かって進んでください。');
+    canvas.focus({preventScroll:true});
+  }
+  $('indoors').onclick=()=>{
+    const list=$('roomList');list.replaceChildren();
+    for(const key of ['west','east','north',world.book.recipe.landmark]){
+      const row=node('div'),label=node('span',roomNames[key]);
+      label.prepend(node('small',places[key]));
+      const go=button('',()=>open(key,true),'door');
+      go.append(label,icon('arrow'));go.dataset.room=key;
+      const porch=button('玄関へ',()=>open(key,false),'','line');
+      porch.dataset.porch=key;porch.setAttribute('aria-label',roomNames[key]+'の玄関へ');
+      if(!world.props.rooms.some(v=>v.key===key)){
+        go.disabled=porch.disabled=true;porch.textContent='入室不可';
+      }
+      row.append(go,porch);list.append(row);
+    }
+    $('roomWarning').hidden=world.props.rooms.length===4;
+    dlg.showModal();
+  };
+  function cross(){
+    if(!explorer.visit.cross())toast('床の中央に寄ってから、もう一度お試しください。');
+    canvas.focus({preventScroll:true});
+  }
+  $('enterRoom').onclick=$('leaveRoom').onclick=cross;
+  window.addEventListener('keydown',e=>{
+    if(e.code!=='KeyE'||e.repeat||e.metaKey||e.ctrlKey||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||document.querySelector('dialog[open]'))return;
+    if(!$('roomAction').hidden){e.preventDefault();cross()}
+  });
+}
+function syncVisit(){
+  const v=explorer.visit;
+  const key=v.inside?v.room.key:'';
+  if(key!==$('stage').dataset.room)$('stage').dataset.room=key;
+  const show=!v.guide&&(v.inside||v.near);
+  $('roomAction').hidden=!show;
+  $('map').hidden=explorer.mode==='orbit'||v.inside;
+  if(show){
+    if($('roomLabel').textContent!==v.room.name)$('roomLabel').textContent=v.room.name;
+    const label=Math.cos(explorer.yaw-v.room.yaw)<0?'振り向いて入る':'入る';
+    const entry=$('enterRoom');
+    if(entry.lastChild.textContent!==label)entry.lastChild.textContent=label;
+    entry.hidden=v.inside;
+    $('leaveRoom').hidden=!v.inside;
+  }
 }
 function tab(name){
   active=name;panel.hidden=false;
@@ -242,7 +297,7 @@ function updateView(){
   $('routes').hidden=true;$('travel').hidden=mode!=='tour';
   $('routeName').textContent='港 → '+siteNames[site];
   $('stick').hidden=mode!=='walk';$('zoom').hidden=!orbit;$('dock').hidden=!orbit||!!site;
-  $('map').hidden=orbit;
+  syncVisit();
   $('hint').textContent=orbit?'ドラッグで回転　·　スクロールで拡大':'ドラッグで見回す　·　WASD で移動';
   if(mode==='tour')$('hint').textContent='道を巡っています。ドラッグで自由に歩けます。';
   dirty=true;
@@ -411,7 +466,7 @@ function syncCode(){
     ['設定の UTF-8',fmt(bytes(book.recipe))+' B'],['建物・空の Little L',fmt(bytes(world.source))+' B'],
     ['島の記録（しおり込み）',fmt(bytes(book))+' B'],['樹木',fmt(world.flora.count+3)+' 本'],
     ['三角形',fmt(painter.triangles)],['有効な頂点データ',fmt(painter.triangles*60)+' B'],
-    ['直近の生成処理',lastBuild.toFixed(1)+' ms'],['庭の描画',world.detail?'近景':'通常'],
+    ['展開中の室内',explorer.visit.room?.name??'なし'],['直近の生成処理',lastBuild.toFixed(1)+' ms'],['庭の描画',world.detail?'近景':'通常'],
     ['丘から海への地形視線',island.stats.seaView?'あり':'未確認'],['盛土した経路',island.stats.filled.length+' 本']
   ];
   for(const [k,v] of rows)$('metrics').append(node('dt',k),node('dd',v));
@@ -420,7 +475,7 @@ function syncCode(){
 function codeControls(){
   $('copyState').onclick=async()=>{
     const data={state:observe(world.book),values:names,ranges:limits,sites:world.island.sites};
-    const intro='4der Worldseed の世界を編集してください。返答は {"base":現在のrevision,"set":変更する設定だけ,"ops":Little L 1 の追加操作配列} 形式のJSON一件のみ。setとopsは片方だけでも可。valuesの英語キーを使い、rangesの範囲内に。手描きの島にするにはsetにform:"sketch"とink:[[x,z],...]を同時に渡す。2〜24点、連続重複なし、各軸の最小と最大の和は±1以内、長辺68、各座標は-34〜34の整数。任意のcraftsは {port|garden|village|hill:Little L のローカルな形やgroup文の文字列}、1地点8,000 UTF-8 B以内、指定された場所だけを上書き、nullで削除。def、設定、edit不可。opsは島の建物と空のLittle L層への変更で、既存操作の後に追加。地形を変えると場所は自動で移ります。日本語の見出しを値には使わないでください。';
+    const intro='Worldseed（4der向け実験プロトタイプ）の島を編集してください。返答は {"base":現在のrevision,"set":変更する設定だけ,"ops":Little L 1 の追加操作配列} 形式のJSON一件のみ。setとopsは片方だけでも可。valuesの英語キーを使い、rangesの範囲内に。手描きの島にするにはsetにform:"sketch"とink:[[x,z],...]を同時に渡す。2〜24点、連続重複なし、各軸の最小と最大の和は±1以内、長辺68、各座標は-34〜34の整数。任意のcraftsは {port|garden|village|hill:Little L のローカルな形やgroup文の文字列}、1地点8,000 UTF-8 B以内、指定された場所だけを上書き、nullで削除。def、設定、edit不可。opsは島の建物と空のLittle L層への変更で、既存操作の後に追加。地形を変えると場所は自動で移ります。日本語の見出しを値には使わないでください。';
     toast(await copy(intro+'\n'+JSON.stringify(data))?'AI 用の説明と状態をコピーしました。しおりは含みません。':'コピーできませんでした');
   };
   $('copyLL').onclick=async()=>toast(await copy(world.source)?'Little L をコピーしました':'コピーできませんでした');
@@ -497,11 +552,12 @@ function frame(now){
   if(document.hidden){baseTime=now;requestAnimationFrame(frame);return}
   const dt=Math.min((now-baseTime)/1000,.1);
   // Capped redraw while idle. Frozen stills render only on camera, input or size changes.
-  const travel=explorer.mode==='tour'||explorer.keys.size||explorer.stick.some(Boolean);
+  const travel=explorer.visit.guide||explorer.mode==='tour'||explorer.keys.size||explorer.stick.some(Boolean);
   if(!dirty&&!travel&&(stopped||dt<1/32)){requestAnimationFrame(frame);return}
   baseTime=now;dirty=false;
   if(!stopped)elapsed+=dt;
   const cam=explorer.frame(dt);
+  syncVisit();
   const garden=world.island.sites.garden,d=Math.hypot(cam.eye[0]-garden.x,cam.eye[2]-garden.z,cam.eye[1]-garden.y);
   const detail=world.detail?d<15:d<11.7;
   if(world.detail!==detail){
@@ -511,12 +567,12 @@ function frame(now){
     lastBuild=next.generation;syncCode();
   }
   const r=world.book.recipe;
-  painter.render(cam,previewHour??r.hour,elapsed,r.season==='winter',world.props.pivot,world.props.spin,r.season,world.island.sites);
+  painter.render(cam,previewHour??r.hour,elapsed,r.season==='winter',world.props.pivot,world.props.spin,r.season,world.island.sites,explorer.visit.room,explorer.visit.swing);
   if(!$('map').hidden)drawMap(cam);
   if(explorer.mode==='tour')$('travel').querySelector('progress').value=explorer.fraction;
   for(const {p,b,site,offset} of pinCache){
     const pos=cam.project(p);
-    b.hidden=!pos||(site&&!!(explorer.mode!=='orbit'||explorer.site))||(!site&&pos[2]<.7);
+    b.hidden=explorer.visit.inside||!pos||(site&&!!(explorer.mode!=='orbit'||explorer.site))||(!site&&pos[2]<.7);
     if(!b.hidden)b.style.transform='translate('+Math.round(pos[0]-(site?12:11)+(offset||0)*25)+'px,'+Math.round(pos[1]+(site?-12:12))+'px)';
   }
   requestAnimationFrame(frame);
@@ -524,7 +580,10 @@ function frame(now){
 
 async function start(){
   painter=new Painter(canvas);
-  explorer=new Explorer(canvas,updateView);
+  explorer=new Explorer(canvas,updateView,mesh=>{
+    if(mesh)painter.set('interior',mesh);else painter.drop('interior');
+    syncCode();
+  });
   for(const event of ['wheel','pointerdown','pointermove','pointerup'])canvas.addEventListener(event,e=>{if(event!=='pointermove'||e.buttons)dirty=true});
   new ResizeObserver(()=>{dirty=true}).observe(canvas);
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('loading').hidden=false;$('loading').textContent='描画の復旧を待っています…'});
@@ -537,7 +596,7 @@ async function start(){
   let book=blank();
   if(token)book={...await request(),notes:[]};
   else if(deskMode)book=deskExample();
-  else if(drawMode)book=blank();
+  else if(drawMode||houseMode)book=blank();
   else if(shared){
     try{book=blank(JSON.parse(shared))}catch{toast('リンクの設定が無効です。初期の島を表示します。',true)}
   }else{
@@ -553,6 +612,7 @@ async function start(){
   }
   tab(deskMode?'notes':'world');if(deskMode){if(!$('memo').value)selectNoteTarget(7);works.focus('port')}$('loading').hidden=true;
   if(drawMode)$('openInk').click();
+  if(houseMode&&world.props.rooms.length)explorer.visit.porch(world.props.rooms[0]);
   if(token)setInterval(poll,900);
   requestAnimationFrame(frame);
 }

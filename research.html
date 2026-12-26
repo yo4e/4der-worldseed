@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#fbfbf6">
-<title>島を描き直したら、机はどこへ行く？ — 4der Worldseed 研究ノート</title>
+<title>島を描き直したら、机はどこへ行く？ — Worldseed｜4der向け実験プロトタイプ 研究ノート</title>
 <link rel="icon" href="assets/seed.svg">
 <style>
 *{box-sizing:border-box}
@@ -61,7 +61,7 @@ footer{padding:24px 0 40px;border-top:1px solid #c8d9d1;flex-wrap:wrap}
 <nav><a class="brand" href="./"><img src="assets/seed.svg" alt="">Worldseed</a><a href="./">島を開く ↗</a></nav>
 <main>
 <header>
-<div class="eyebrow">4der 研究ノート　／　2026.12.26</div>
+<div class="eyebrow">4der向け実験プロトタイプ　／　2026.12.26</div>
 <h1>島を描き直したら、<br>机はどこへ行く？</h1>
 <p>春の入り江で地図を描き始めた。明日は雪の岬で続きを描きたい。港の場所も海岸の向きも変わるとしたら、何を保存しておけば自分の机に戻れるだろう。</p>
 </header>
@@ -104,7 +104,18 @@ footer{padding:24px 0 40px;border-top:1px solid #c8d9d1;flex-wrap:wrap}
 <div class="links"><a class="go" href="./#island=%7B%22seed%22%3A4223%7D">候補3を歩く ↗</a><a href="https://github.com/yo4e/4der-worldseed/blob/main/SEARCH.md">希望の測り方と384島の比較</a></div>
 </section>
 <section>
-<div class="eyebrow">04　／　検証の範囲</div>
+<div class="eyebrow">04　／　玄関の向こう</div>
+<h2>島に立っていた家に、そのまま入る</h2>
+<p>西の家の扉を水色に塗る。近づけば取っ手と一緒に水色の扉が開く。窓からは、さっき歩いてきた島が見える。時刻を夜にすれば、窓の外は暗くなり、部屋のランプの色が濃くなる。</p>
+<p>歩いて玄関に近づいたとき、Little L にある壁と扉の位置を使って、窓の開いた壁や家具を組み立てる。近くの1室だけに絞れば、増える頂点列は約217〜298 KB。俯瞰に戻ると、その部屋を描くためのバッファを解放する。</p>
+</section>
+<figure>
+<div class="pair"><a href="media/studio.jpg"><img src="media/studio.jpg" alt="絵描きの家から見た海"></a><a href="media/observatory.jpg"><img src="media/observatory.jpg" alt="天文台の星図と天球儀"></a></div>
+<figcaption>村には絵描きの家、本の家、花の家。丘では風車の製粉室、灯台の信号室、天文台の星図室に入れます。「建物」タブで丘の建物を選び、左上の「建物に入る」を押してください。</figcaption>
+<div class="links text"><a class="go" href="./#demo=house">絵描きの家に入る ↗</a><a href="https://github.com/yo4e/4der-worldseed/blob/main/INDOORS.md">720の玄関で歩行を試す</a></div>
+</figure>
+<section>
+<div class="eyebrow">05　／　検証の範囲</div>
 <h2>残っている課題</h2>
 <p>初期の島の設定は146 B。展開すると頂点だけで約5.77 MB使う。種だけを保存する仕組みは持ち運びには役立つが、描画中も軽いとは言えない。次に減らしたいのは、庭の木に近づいたときにほかの植物まで作り直す費用だ。</p>
 <p>手描きの512島で1,536本の自動散歩経路を検査し、測定点に通行を妨げる箇所はなかった。道の外の自由歩行や、どんな作品でも地形と重ならないことまでは確認できていない。同一性の試験では形と識別情報をすべて使い回した別の物に、しおりが誤って結ばれた。残った手掛かりだけでは個体を区別できない場合がある。</p>

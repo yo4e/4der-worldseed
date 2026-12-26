@@ -1,7 +1,7 @@
 {
   "name": "4der-worldseed",
-  "version": "0.1.0",
-  "description": "Generate a walkable island around places, routes and unfinished work.",
+  "version": "0.2.0",
+  "description": "Worldseed, an experimental prototype for 4der. Generate walkable islands with connected places and interiors.",
   "license": "MIT",
   "private": true,
   "type": "module",

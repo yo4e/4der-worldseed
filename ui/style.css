@@ -234,3 +234,58 @@ button.search:hover:enabled{background:#d0e7d9}
  #plan p{line-height:1.5}
  #useInk{margin-top:7px}
 }
+
+.brand{display:flex;align-items:center}
+#roomList{margin-top:14px;display:grid;gap:8px}
+#roomList>div{display:flex;align-items:center;gap:8px}
+#roomList button:first-child{justify-content:start;flex:1;padding:10px 13px;gap:14px;background:#f0f3eb;text-align:left}
+#roomList button:first-child:hover{background:#e0ede5}
+#roomList button:first-child svg:first-child{width:26px;height:26px;color:var(--pine)}
+#roomList button:first-child svg:last-child{margin-left:auto}
+#roomList small{display:block;color:#59706d;font-size:11px;font-weight:500}
+#roomList .line{min-width:74px;font-size:13px}
+#roomAction{bottom:68px;left:50%;transform:translateX(-50%);padding:6px 6px 6px 15px;gap:14px;white-space:nowrap;font-size:13px}
+#roomAction button{min-height:35px;flex-shrink:0}
+#roomAction .primary:hover{background:#103f37}
+#indoors{color:var(--pine)}
+@media(max-width:1060px){
+ .brand{flex-direction:column;align-items:flex-start;margin:0 10px;gap:2px}
+ header .brand strong{margin:0}
+ .brand .badge{display:block;background:none;font-size:10px;padding:0;line-height:1.3;color:#41665f}
+ #views button{padding:0 10px}
+}
+@media(max-width:800px){
+ #roomAction{bottom:48px;left:auto;right:12px;transform:none;gap:9px;padding-left:10px}
+ #roomAction button{padding:0 10px}
+ #views button{padding:0 7px}
+ .brand{margin:0 6px}
+}
+@media(max-width:470px),(max-height:500px) and (orientation:landscape){
+ #views button{gap:3px;padding:0 7px;font-size:12px}
+ #views button svg{display:none}
+ #roomAction{font-size:12px;max-width:calc(100% - 138px)}
+ #roomAction b{overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:360px){
+ #views button{padding:0 5px}
+ header .brand strong{font-size:20px}
+ .brand .badge{font-size:9px}
+}
+
+@media(max-width:375px),(max-width:680px) and (orientation:landscape){
+ #stick{width:87px;height:87px;left:12px}
+ #roomAction{max-width:calc(100% - 118px);gap:5px}
+ #roomAction button{font-size:12px;padding:0 8px}
+ #roomAction button svg{display:none}
+}
+@media(max-width:610px) and (max-height:500px) and (orientation:landscape){
+ main:has(aside:not([hidden])) #views button{padding:0 4px;font-size:11px}
+ main:has(aside:not([hidden])) #roomAction{bottom:43px;max-width:calc(100% - 22px)}
+ main:has(aside:not([hidden])) #stick{bottom:98px}
+}
+@media(min-width:801px) and (max-width:960px){
+ #roomAction{left:auto;right:22px;transform:none}
+}
+@media(max-width:610px) and (max-height:500px) and (orientation:landscape){
+ aside{width:min(280px,50vw)}
+}

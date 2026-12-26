@@ -1,6 +1,6 @@
 # 白樺のどこに札を戻すか
 
-[4der Worldseed](README.md)　·　[アダプター](lib/birch.mjs)　·　[固定標本と試験](tests/birch.test.mjs)　·　[設計の背景](ANCHORS.md)
+[Worldseed｜4der向け実験プロトタイプ](README.md)　·　[アダプター](lib/birch.mjs)　·　[固定標本と試験](tests/birch.test.mjs)　·　[設計の背景](ANCHORS.md)
 
 Petite Tomatoes の[湖畔の白樺林](https://yo4e.github.io/PetiteTomatoes/lake/?forest=birch#grove)では、遠くからも近くからも同じ木の骨格を使う。そこで、低い主枝を `main`、ほかの主枝を `bough/0` から `bough/28` と呼び、**枝の根元から先端までの長さに対する比率**で位置を表す。表示用の頂点を手放しても、生成条件からこの折れ線を作り直せる。
 

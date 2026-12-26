@@ -4,6 +4,12 @@ const header=`#version 300 es
 precision highp float;
 uniform vec3 eye, rightV, upV, forwardV, sun, lightX, lightY, haze, zenith, warm;
 uniform float tm, daylight, night;
+uniform vec3 chamber, axes;
+vec3 roomLocal(vec3 p){
+  vec3 v=p-chamber;
+  v.xz=mat2(axes.x,axes.y,-axes.y,axes.x)*v.xz;
+  return v;
+}
 uniform vec2 lens;
 uniform sampler2D heights;
 uniform highp sampler2DShadow shade;
@@ -47,6 +53,11 @@ void main(){
   float fade=(glow?night*(.63+.36*sin(sway*3.)):smoothstep(.0,.16,f)*smoothstep(.0,.2,1.-f));
   if((!winter && (y<.35||y>5.85)) || (glow && night<.1))fade=0.;
   vec3 rgb=glow?vec3(1.,.95,.42):winter?vec3(.96,.99,1.):climate==2?vec3(1.,.53,.11):vec3(1.,.77,.83);
+  if(axes.x!=0.||axes.y!=0.){
+    vec3 local=roomLocal(p);
+    if(local.y<2.85 && (axes.z>0.?length(local.xz)<axes.z+.48:
+       abs(local.x)<2.08&&abs(local.z)<1.76))fade=0.;
+  }
   tint=vec4(rgb,fade*(1.-smoothstep(40.,140.,z)));
 }`;
 const driftFS=header+`
@@ -64,14 +75,22 @@ layout(location=1) in vec3 norm;
 layout(location=2) in vec4 attr;
 uniform bool depthPass;
 uniform vec3 pivot;
-uniform float angle;
+uniform float angle, swing;
+uniform vec3 hinge;
 out vec3 world, normal, color;
 flat out float kind;
 void main(){
   vec3 p=pos;
   color=attr.rgb/255.;
-  kind=attr.a;
+  kind=mod(attr.a,8.);
   normal=norm;
+  // The .ll wall, trim and door are still one mesh when seen from afar.
+  if(attr.a>=16.&&floor(attr.a/16.)==hinge.y){
+    if(mod(attr.a,16.)<8.){gl_Position=vec4(2.,2.,2.,1.);return;}
+    mat2 turn=mat2(cos(swing),-sin(swing),sin(swing),cos(swing));
+    p.xz=hinge.xz+turn*(p.xz-hinge.xz);
+    normal.xz=turn*normal.xz;
+  }
   if(kind==1. && !depthPass){
     float swing=sin(1.7*tm+p.z*.58+p.x*.24)+.32*cos(2.9*tm+p.x);
     p.x+=swing*.046;
@@ -128,6 +147,18 @@ void main(){
     float lights=lightFalloff(world-dock)+lightFalloff(world-tower)+lightFalloff(v);
     c+=albedo*vec3(.88,.43,.105)*lights*night;
     if(kind==4.)c=mix(c,vec3(1.35,.79,.31),night);
+  }
+  if(kind==6.){
+    vec3 q=roomLocal(world);
+    vec3 bulb=chamber+vec3(0.,2.05,0.)-world;
+    float lamp=clamp(dot(n,normalize(bulb)),0.,1.)/(.68+.20*dot(bulb,bulb));
+    float rim=smoothstep(0.,.45,q.y);
+    float spots=clamp(dot(n,normalize(chamber+vec3(0.,1.0,0.)-world)),0.,1.);
+    vec3 bounce=mix(vec3(.43,.36,.36),vec3(.76,.77,.79),daylight);
+    vec3 glow=mix(vec3(.89,.67,.36),vec3(.28,.19,.10),daylight);
+    c=albedo*(bounce*(.81+.19*rim+.13*spots)+glow*(lamp+.22)
+               +warm*nl*vis*daylight*.33);
+    c*=.975+.045*noise(q.xz*12.+q.y*5.);
   }
   c*=.89+.11*smoothstep(-.05,1.4,world.y);
   float d=length(world-eye);
@@ -307,18 +338,29 @@ export class Painter{
     gl.vertexAttribPointer(2,4,gl.UNSIGNED_BYTE,false,20,16);
     gl.bindVertexArray(null);this.dirty=true;
   }
+  drop(name){
+    const item=this.models.get(name);
+    if(!item)return;
+    this.gl.deleteBuffer(item.vbo);this.gl.deleteVertexArray(item.vao);
+    this.models.delete(name);this.dirty=true;
+  }
   terrain({mesh,tex,resolution}){
     const gl=this.gl;
     gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,resolution,resolution,0,gl.RG,gl.UNSIGNED_BYTE,tex);
     this.set('ground',mesh);
   }
-  render(camera,hour,t,snow,pivot,spin=-14,season="summer",sites=null){
+  render(camera,hour,t,snow,pivot,spin=-14,season="summer",sites=null,room=null,swing=0){
     const gl=this.gl, c=this.canvas;
     const ratio=Math.min(devicePixelRatio||1,2,Math.sqrt(1950000/(c.clientWidth*c.clientHeight)));
     const w=Math.max(1,Math.round(c.clientWidth*ratio)),h=Math.max(1,Math.round(c.clientHeight*ratio));
     if(c.width!==w||c.height!==h){c.width=w;c.height=h}
-    const frame={...camera,...lighting(hour),tm:t};
+    if(this.swing!==swing){this.dirty=true;this.swing=swing}
+    const frame={...camera,...lighting(hour),tm:t,swing,
+      hinge:room?[room.hinge[0],room.index,room.hinge[1]]:[0,0,0],
+      chamber:room?[room.x,room.floor,room.z]:[0,0,0],
+      axes:room?[room.c,room.s,room.radius]:[0,0,0]};
+
     if(sites){
       const light=(p,dz)=>[p.x,p.y+1.2,p.z+dz];
       frame.village=light(sites.village,.1);frame.dock=light(sites.port,3.6);

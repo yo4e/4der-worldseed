@@ -1,6 +1,6 @@
 # 森を濃くしても、あの一本はそのままに
 
-[4der Worldseed](README.md)　·　[植生の生成器](lib/vegetation.mjs)　·　[白樺の骨格](BIRCH.md)　·　[検証](tests/vegetation.test.mjs)
+[Worldseed｜4der向け実験プロトタイプ](README.md)　·　[植生の生成器](lib/vegetation.mjs)　·　[白樺の骨格](BIRCH.md)　·　[検証](tests/vegetation.test.mjs)
 
 種 4217 の入り江で、森の密度を 35% から 63% に上げると、一般の木が 59 本から 118 本に増える。先にあった59本の位置、種類、幹の高さ、枝葉を決める種はそのまま残る。庭の三本には別々の名前と種があり、森を 0% にしても残る。
 

@@ -1,12 +1,28 @@
-# 4der Worldseed
+# Worldseed｜4der向け実験プロトタイプ
+
+Worldseed は、4der のために世界生成と再訪の仕組みを試す独立したプロトタイプです。
 
 **「海辺に住みたい。絵を描く静かな庭がほしい」**
 
 そんな希望から、歩いて回れる島を探せます。選んだ島に製図机を置いて、描きかけの地図の続きを書き留める。海岸線を引き直したら、港を探し直し、道を引き直し、あなたの机もしおりごと運びます。
 
-[**島をつくる**](https://yo4e.github.io/4der-worldseed/)　·　[ひと筆で描く](https://yo4e.github.io/4der-worldseed/#draw)　·　[港の製図机から始める](https://yo4e.github.io/4der-worldseed/#demo=desk)　·　[図解と比較](https://yo4e.github.io/4der-worldseed/research.html)　·　[先行研究](RESEARCH.md)　·　[実験結果](VERIFICATION.md)
+[**島をつくる**](https://yo4e.github.io/4der-worldseed/)　·　[**絵描きの家に入る**](https://yo4e.github.io/4der-worldseed/#demo=house)　·　[ひと筆で描く](https://yo4e.github.io/4der-worldseed/#draw)　·　[港の製図机から始める](https://yo4e.github.io/4der-worldseed/#demo=desk)　·　[図解と比較](https://yo4e.github.io/4der-worldseed/research.html)　·　[先行研究](RESEARCH.md)　·　[実験結果](VERIFICATION.md)
 
 [![夏の入り江。港から村、白樺の庭と丘の風車へ向かう道。右側のパネルで島の規則を変えられる](media/worldseed.jpg)](https://yo4e.github.io/4der-worldseed/)
+
+## 玄関から歩いて入る
+
+[**絵描きの家を開く**](https://yo4e.github.io/4der-worldseed/#demo=house) と、扉が開き、イーゼルの前まで進みます。ドラッグで横の窓をのぞいてみてください。時刻を変えると、窓の外の島と部屋の明かりも一緒に変わります。この作例は通常の自動保存を上書きしません。
+
+| 村の西の絵描きの家 | 丘の天文台の星図室 |
+| --- | --- |
+| [![窓から海を望むアトリエ。描きかけの灯台と絵筆](media/studio.jpg)](https://yo4e.github.io/4der-worldseed/#demo=house) | [![天球儀と星図のある円い部屋](media/observatory.jpg)](media/observatory.jpg) |
+
+- **自分の島で試す**　画面左上の「建物に入る」で、絵描きの家、本の家、花の家、丘の建物から行き先を選びます。丘は「建物」タブで風車・灯台・天文台に変更できます。
+- **自分で歩く**　「玄関へ」を選び、W・↑ または画面のスティックで前に進みます。島を歩いて直接近づいても扉が開きます。初期の島なら「建物」→「村を見に行く」→「歩く」で、正面が花の家です。
+- **外へ**　扉から歩いて出るか「外に出る」を押します。玄関と室内では E キーでも出入りできます。「俯瞰」で島全体に戻れます。
+
+入れるのは標準の建物の1階です。室内は近くの1室だけを描画し、家具は建物の種類から再生成します。[扉の仕組み、旧版との互換性と負荷](INDOORS.md)
 
 ## 自分の線からつくる
 
@@ -42,7 +58,7 @@
 | 通常のページを同じブラウザで再訪 | 直近の島、作品、編集差分、しおり。自動保存が有効な場合に限ります |
 | 保存と共有 → 島を保存（JSON） | 上記の内容すべて。別の端末へ移したい時にも使えます |
 | 景色のリンク | 島の設定と手描きの線。作品、差分、しおりは除きます。ローカル起動時もリンクの行き先は公開版です |
-| 建物と空の物（.ll） | Little L の建築・作品・空の造形。地形やしおりは含みません |
+| 建物と空の物（.ll） | Little L の建築・作品・空の造形。地形、室内の追加造形、しおりは含みません |
 | 今の景色（PNG） | 3D 画面の一枚絵 |
 
 作例の直リンクと共有リンクは一時編集です。通常ページの自動保存を上書きしません。視点と取り消し履歴は再訪時に戻りません。複数タブの同時編集は避け、大切な作業は JSON にも保存してください。ブラウザの保存領域は同じオリジンの他ページと共有されます。機密情報は入れないでください。
@@ -72,6 +88,7 @@ git clone https://github.com/yo4e/4der-worldseed.git
 cd 4der-worldseed
 npm test
 npm run replay
+node examples/indoors.mjs
 npm start
 ```
 
