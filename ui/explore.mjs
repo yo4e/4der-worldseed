@@ -1,6 +1,6 @@
 import {add,sub,mul,unit,lerp,clamp,smooth} from '../lib/geometry.mjs';
 import {allowed,local,roomFloor} from '../lib/rooms.mjs';
-import {scrollIntent} from './scroll.mjs';
+import {lookDelta,scrollIntent} from './scroll.mjs';
 import {Visit,hitsKnob} from './visit.mjs';
 import {camera} from './render.mjs';
 
@@ -74,7 +74,7 @@ export class Explorer{
     }
   }
   update(mode,site){
-    this.mode=mode;this.site=site;this.visit.sync();this.notify();
+    this.orbitScroll=null;this.mode=mode;this.site=site;this.visit.sync();this.notify();
   }
   home(){
     // Keep a long southern tip and its harbour clear of the command bar.
@@ -180,6 +180,12 @@ export class Explorer{
     this.radius=this.site?clamp(this.radius*scale,4,100):clamp(this.radius*scale,.12,1.72);
     this.notify();
   }
+  look(turn,tilt){
+    if(this.mode==='tour')this.disembark();
+    this.yaw-=turn;
+    const orbit=this.mode==='orbit';
+    this.pitch=clamp(this.pitch+(orbit?tilt:-tilt),orbit?.067:-1.34,1.41);
+  }
   bind(){
     const canvas=this.canvas,pointers=new Map();
     const pinch=()=>{const [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)};
@@ -194,7 +200,7 @@ export class Explorer{
       cancel(e);
       if(p?.door&&!p.drag&&p.door===this.visit.room&&
           Math.hypot(e.clientX-p.ox,e.clientY-p.oy)<=p.slop&&hit(e)){
-        this.visit.toggle();canvas.style.cursor='';
+        this.visit.toggle();
       }
     };
     canvas.onpointerdown=e=>{
@@ -205,35 +211,31 @@ export class Explorer{
         door,slop:e.pointerType==='mouse'?5:11,drag:false});
     };
     canvas.onpointermove=e=>{
-      if(!pointers.has(e.pointerId)){
-        if(e.pointerType==='mouse')canvas.style.cursor=hit(e)?'pointer':'';
-        return;
-      }
+      if(!pointers.has(e.pointerId))return;
       const p=pointers.get(e.pointerId);
       if(p.door&&!p.drag&&Math.hypot(e.clientX-p.ox,e.clientY-p.oy)<=p.slop)return;
-      p.drag=true;canvas.style.cursor='';
+      p.drag=true;
       const before=pointers.size===2?pinch():0;
       const dx=e.clientX-p.x,dy=e.clientY-p.y;
       p.x=e.clientX;p.y=e.clientY;
       if(before){this.zoom(before/Math.max(1,pinch()));return}
-      if(this.mode==='tour')this.disembark();
-      const orbit=this.mode==='orbit';
-      const factor=(e.pointerType==='touch'?.006:.0042);
-      this.yaw-=dx*factor;
-      this.pitch=clamp(this.pitch+dy*factor*(orbit?1:-1),orbit?.067:-1.34,1.41);
+      const factor=e.pointerType==='touch'?.006:.0042;
+      this.look(dx*factor,dy*factor);
     };
-    let last;
     canvas.addEventListener('wheel',e=>{
-      last=scrollIntent(e,last);
-      if(last.axis==='x'){
+      if(this.mode!=='orbit'){
+        const delta=lookDelta(e);
+        if(!delta)return;
         e.preventDefault();
-        if(!last.turn)return;
-        if(this.mode==='tour')this.disembark();
-        this.yaw-=last.turn;
-        canvas.style.cursor='';
-      }else if(this.mode==='orbit'&&last.axis==='y'){
-        e.preventDefault();this.zoom(last.zoom);
+        this.look(delta.turn,delta.tilt);
+        return;
       }
+      const command=scrollIntent(e,this.orbitScroll);
+      this.orbitScroll=command;
+      if(!command.axis)return;
+      e.preventDefault();
+      if(command.axis==='x')this.yaw-=command.turn;
+      else this.zoom(command.zoom);
     },{passive:false});
     window.addEventListener('keydown',e=>{
       if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.metaKey||e.ctrlKey||document.querySelector('dialog[open]'))return;

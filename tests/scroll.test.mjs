@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {scrollIntent} from '../ui/scroll.mjs';
+import {Explorer} from '../ui/explore.mjs';
+import {lookDelta,scrollIntent} from '../ui/scroll.mjs';
 
 const wheel=(deltaX,deltaY,timeStamp=0,extra={})=>
   ({deltaX,deltaY,timeStamp,deltaMode:0,ctrlKey:false,...extra});
@@ -55,4 +56,63 @@ test('line and page deltas use CSS pixel equivalents, idle input produces no mot
   assert.deepEqual(scrollIntent(wheel(2,0,10,{deltaMode:1})),scrollIntent(wheel(32,0,10)));
   assert.deepEqual(scrollIntent(wheel(0,-1,10,{deltaMode:2})),scrollIntent(wheel(0,-100,10)));
   assert.deepEqual(scrollIntent(wheel(0,0,21)),{axis:'',time:21,turn:0,zoom:1});
+});
+
+class View extends Explorer {
+  bind(){}
+  constructor(){
+    super({},()=>{});
+    this.mode='walk';this.pitch=0;this.yaw=0;this.foot=[2,3];
+  }
+  scroll(x,y){
+    const d=lookDelta(wheel(x,y));
+    if(d)this.look(d.turn,d.tilt);
+  }
+}
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-10,a+' vs '+b);
+
+test('walking responds to vertical scrolling and reverses without moving the feet',()=>{
+  const v=new View();
+  v.scroll(0,-60);near(v.pitch,.27);near(v.yaw,0);
+  v.scroll(0,90);near(v.pitch,-.135);
+  v.scroll(0,-30);near(v.pitch,0);
+  assert.deepEqual(v.foot,[2,3]);
+});
+
+test('walking preserves both axes while orbit chooses turn or zoom',()=>{
+  const v=new View();
+  v.scroll(40,-30);
+  near(v.yaw,-.18);near(v.pitch,.135);
+  v.scroll(-40,30);
+  near(v.pitch,0);near(v.yaw,0);
+  assert.equal(scrollIntent(wheel(40,-30)).zoom,1);
+  assert.equal(scrollIntent(wheel(30,-40)).turn,0);
+});
+
+test('a large look input preserves the diagonal and bounds the total turn',()=>{
+  const {turn,tilt}=lookDelta(wheel(400,-300));
+  near(Math.hypot(turn,tilt),.45);near(turn/tilt,-4/3);
+  assert.deepEqual(lookDelta(wheel(2,1,0,{deltaMode:1})),lookDelta(wheel(32,16)));
+  assert.equal(lookDelta(wheel(1,7,0,{ctrlKey:true})),null);
+  assert.equal(lookDelta(wheel(0,0)),null);
+});
+
+test('pitch limits allow immediate reversal and horizontal changes at the poles',()=>{
+  const v=new View();
+  for(let i=0;i<8;i++)v.scroll(0,-110);
+  near(v.pitch,1.41);
+  v.scroll(10,-1);near(v.pitch,1.41);near(v.yaw,-.045);
+  v.scroll(0,2);near(v.pitch,1.401);
+  for(let i=0;i<8;i++)v.scroll(0,110);
+  near(v.pitch,-1.34);
+  v.scroll(0,-2);near(v.pitch,-1.331);
+});
+
+test('vertical input on a tour starts looking from the actual walking position',()=>{
+  const v=new View();
+  v.mode='tour';v.cam={eye:[8,4,6],forwardV:[0,0,-1]};
+  v.world={props:{rooms:[]}};
+  v.scroll(0,-15);
+  assert.equal(v.mode,'walk');
+  assert.deepEqual(v.foot,[8,6]);near(v.pitch,.0675);
 });

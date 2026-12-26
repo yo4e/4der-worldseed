@@ -1,6 +1,6 @@
 {
   "name": "4der-worldseed",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Worldseed, an experimental prototype for 4der. Generate walkable islands with connected places and interiors.",
   "license": "MIT",
   "private": true,

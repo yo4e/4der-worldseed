@@ -30,8 +30,7 @@ header strong{font:600 28px/1 Georgia,serif;letter-spacing:-1.4px;margin:-2px 6p
 #file svg{margin-right:7px}
 main{height:calc(100dvh - var(--bar));display:flex;isolation:isolate}
 #stage{position:relative;flex:1;min-width:0;overflow:hidden;background:#549aab;color:#fff;isolation:isolate}
-#scene{width:100%;height:100%;display:block;touch-action:none;outline:0;cursor:grab}
-#scene:active{cursor:grabbing}
+#scene{width:100%;height:100%;display:block;touch-action:none;outline:0;cursor:default}
 #stage:after{position:absolute;inset:0;content:"";pointer-events:none;background:linear-gradient(0deg,#102d4652,transparent 20%,transparent 90%,#123f5511);z-index:0}
 #stage>*:not(#scene){position:absolute;z-index:2}
 #loading{top:46%;left:50%;transform:translate(-50%,-50%);text-align:center;text-shadow:0 1px 6px #032d45;max-width:90%}

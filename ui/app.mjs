@@ -294,8 +294,8 @@ function updateView(){
   $('routeName').textContent='港 → '+siteNames[site];
   $('stick').hidden=mode!=='walk';$('zoom').hidden=!orbit;$('dock').hidden=!orbit||!!site;
   syncVisit();
-  $('hint').textContent=orbit?'横スクロール・ドラッグで回転　·　縦でズーム':'横スクロール・ドラッグで見回す　·　WASD で移動';
-  if(mode==='tour')$('hint').textContent='道を巡っています。ドラッグで自由に歩けます。';
+  $('hint').textContent=orbit?'横で回転　·　縦でズーム':'二本指で見回す　·　WASD で移動';
+  if(mode==='tour')$('hint').textContent='スクロールかドラッグで自由歩行へ';
   dirty=true;
 }
 function sync(){
