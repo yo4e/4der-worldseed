@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f8f9f4">
+<meta name="description" content="ことばと小さな種から、歩ける島をつくる。地形に合わせて港と村、丘の建物を結ぶ道を生成する 4der の実験。">
+<link rel="icon" href="assets/seed.svg">
+<title>Worldseed — 4der の島づくり</title>
+<link rel="stylesheet" href="ui/style.css">
+</head>
+<body>
+<header>
+  <img src="assets/seed.svg" width="38" height="38" alt="">
+  <strong>Worldseed</strong><span class="badge">4der</span>
+  <div class="divider"></div>
+  <span id="title"></span>
+  <div class="stretch"></div>
+  <span id="status"></span>
+  <button id="undo" title="元に戻す" aria-label="元に戻す" data-i="undo"></button>
+  <button id="redo" title="やり直す" aria-label="やり直す" data-i="redo"></button>
+  <div class="divider"></div>
+  <button id="help" aria-label="使い方" title="使い方" data-i="help"></button>
+  <button id="file" class="primary" data-i="save">保存<span>と共有</span></button>
+</header>
+<main>
+ <section id="stage" aria-label="島のプレビュー">
+  <canvas tabindex="0" id="scene" aria-label="ドラッグで見回す。ホイールで拡大。WASD で歩く。"></canvas>
+  <div id="loading">地形と道をつくっています…</div>
+  <div id="pins"></div>
+  <div id="views" class="glass">
+   <button id="orbit" data-i="orbit">俯瞰</button>
+   <button id="walk" data-i="walk">歩く</button>
+   <button id="tour" data-i="route">道を巡る</button>
+  </div>
+  <button id="toggle" data-i="tools" class="glass" aria-label="設定の開閉"></button>
+  <div id="routes" class="glass" hidden>
+   <b>港から歩く</b>
+   <button data-go="hill">丘</button><button data-go="village">村</button><button data-go="garden">庭</button>
+  </div>
+  <div class="glass" id="travel" hidden><span id="routeName"></span><progress max="1" value="0"></progress><button id="stay">ここで降りる</button></div>
+  <div id="zoom" class="glass">
+   <button id="near" title="拡大" aria-label="拡大" data-i="plus"></button>
+   <button id="far" title="縮小" aria-label="縮小" data-i="minus"></button>
+   <button id="resetView" title="島全体に戻る" aria-label="島全体に戻る" data-i="home"></button>
+  </div>
+  <div id="stick" hidden><span></span></div>
+  <canvas id="map" width="288" height="288" hidden aria-label="現在位置"></canvas>
+  <div id="inspect" hidden></div>
+  <div id="dock">
+   <div id="suggestions"></div>
+   <form id="ask">
+    <span data-i="spark"></span>
+    <input id="words" maxlength="300" aria-label="ことばで島を変える" autocomplete="off" placeholder="春の岬に灯台を建てて、夕暮れにして">
+    <button class="primary" aria-label="ことばを反映" data-i="send"></button>
+   </form>
+  </div>
+  <div id="bottom">
+    <button id="freeze" data-i="pause" aria-label="動きを停止"></button>
+    <button id="snap" data-i="camera" title="景色を画像で保存" aria-label="景色を画像で保存"></button>
+    <span id="hint"></span><div class="stretch"></div><button id="stats"></button>
+  </div>
+  <div id="toast" role="status" hidden></div>
+ </section>
+ <aside>
+  <nav id="tabs" aria-label="編集内容">
+   <button data-tab="world" data-i="mountain">世界</button>
+   <button data-tab="places" data-i="houses">建物</button>
+   <button data-tab="notes" data-i="bookmark">しおり</button>
+   <button data-tab="code" data-i="code">コード</button>
+  </nav>
+  <div id="scroll">
+   <section id="world">
+    <div class="heading"><h2>島のかたち</h2><button class="link" id="shuffle" data-i="dice">別の島へ</button></div>
+    <div id="forms"></div>
+    <div class="seedrow"><label for="seed">種の番号</label><input type="number" min="0" max="2147483647" step="1" id="seed"><button class="line" id="reseed" data-i="arrow" aria-label="番号から生成"></button></div>
+    <button id="openFind" class="wide search" data-i="locate">暮らし方から島を探す</button>
+    <hr>
+    <h2>季節と光</h2>
+    <div id="seasons" class="choice"></div>
+    <label class="range" for="hour"><span data-i="sun">時刻</span><output id="hourOut"></output></label>
+    <input type="range" id="hour" min="0" max="23.75" step=".25">
+    <hr>
+    <h2>風景</h2>
+    <label class="range" for="density"><span data-i="tree">森の密度</span><output id="densityOut"></output></label>
+    <input type="range" id="density" min="0" max="1" step=".01">
+    <label class="range" for="relief"><span data-i="mountain">地形の起伏</span><output id="reliefOut"></output></label>
+    <input type="range" id="relief" min=".5" max="1.6" step=".05">
+    <hr>
+    <div class="heading"><h2>島を訪ねる</h2><span class="caption">視点を移動</span></div>
+    <div id="visit" class="grid"></div>
+   </section>
+   <section id="places" hidden>
+    <button id="openCraft" class="wide search" data-i="plus">Little L 工房で作品を置く</button>
+    <div id="works"></div>
+    <hr>
+    <h2>海を望む丘</h2>
+    <div id="landmarks" class="choice"></div>
+    <button data-view="hill" data-i="locate" class="link">丘を見に行く</button>
+    <hr>
+    <h2>村の屋根</h2>
+    <div id="roofs" class="choice"></div>
+    <button data-view="village" data-i="locate" class="link">村を見に行く</button>
+    <hr>
+    <h2>空に浮かべる</h2>
+    <div id="extras" class="grid"></div>
+    <hr>
+    <h2>庭の三本</h2>
+    <div id="groves" class="stack"></div>
+    <p>中央の木を植え替えると、元の枝に結んだしおりは保留になります。白樺に戻すと、同じ枝に戻ります。</p>
+   </section>
+   <section id="notes" hidden>
+    <h2>島に残すしおり</h2>
+    <p>景色を作り直したあとも、同じ物に戻れる目印です。本文は共有リンクには入りません。</p>
+    <select id="target" aria-label="しおりの場所"></select>
+    <textarea id="memo" rows="3" maxlength="280" placeholder="明日、この枝の下で絵を描く。" aria-label="しおりの本文"></textarea>
+    <div class="row"><button id="look" data-i="locate" class="line">場所を見る</button><button id="tie" data-i="bookmark" class="primary">結ぶ</button></div>
+    <hr><div id="list"></div>
+   </section>
+   <section id="code" hidden>
+    <div class="heading"><h2>外部から編集</h2><span id="revision" class="caption"></span></div>
+    <p>「状態をコピー」で外部 AI 用の説明と島の状態を取得。返ってきた JSON を適用前に検査できます。作品や差分のコメントもコピーされます。</p>
+    <div class="row"><button id="copyState" class="line" data-i="copy">状態をコピー</button><button id="copyLL" class="line">建物 .ll</button></div>
+    <h3>変更の例</h3>
+    <div class="row"><button id="dusk" class="line">月夜の島</button><button id="paint" class="line">扉だけ塗る</button></div>
+    <textarea id="patch" spellcheck="false" rows="10" aria-label="変更する JSON"></textarea>
+    <button id="preview" class="primary wide" data-i="code">変更を検査</button>
+    <div id="diff" hidden></div>
+    <button id="clearOps" class="link" hidden>建物への差分を外す</button>
+    <hr><h2>生成の記録</h2>
+    <dl id="metrics"></dl>
+    <p id="warning"></p>
+    <a href="https://github.com/yo4e/4der-worldseed/blob/main/PARTNER.md" target="_blank" rel="noopener" data-i="external">ローカル連携の手順</a>
+   </section>
+   <footer>
+    <a href="https://github.com/yo4e/4der-worldseed/blob/main/RESEARCH.md" target="_blank" rel="noopener" data-i="external">研究ノート</a>
+    <a href="https://github.com/yo4e/4der-worldseed" target="_blank" rel="noopener" data-i="external">GitHub</a>
+    <button id="startOver" class="link">初期の島へ</button>
+   </footer>
+  </div>
+ </aside>
+</main>
+<dialog id="fileDialog">
+ <div class="heading"><h2>保存と共有</h2><button class="close" data-i="close" aria-label="閉じる"></button></div>
+ <p id="saved"></p>
+ <button class="primary wide" id="download" data-i="save">しおりを含む島を保存　.json</button>
+ <button class="line wide" id="load">保存した島を読み込む</button>
+ <input type="file" id="upload" accept=".json,application/json" hidden>
+ <hr>
+ <button class="line wide" id="share" data-i="share">景色のリンクをコピー</button>
+ <p>リンクには島の設定だけを含めます。しおり・工房の作品・Little L の追加差分は JSON で持ち出せます。</p>
+ <button class="line wide" id="exportLL" data-i="save">建物と空の物を保存　.ll</button>
+ <button class="line wide" id="png" data-i="camera">今の景色を保存　.png</button>
+ <hr><button class="line wide" id="sample" data-i="bookmark">作例「港の製図机」を開く</button>
+ <p>現在の島と工房を作例に切り替えます。元に戻すボタンで直前の状態に戻れます。</p>
+ <p id="fileMsg"></p>
+</dialog>
+<dialog id="guide">
+ <div class="heading"><h2>ひとつの種から、歩ける島へ</h2><button class="close" data-i="close" aria-label="閉じる"></button></div>
+ <p>種の番号と地形を変えると、港と村、白樺の庭、海の見える丘を置き直し、歩ける道を引きます。</p>
+ <h3>場所を探す</h3><p>「海辺の村と静かな庭」と入力すると、希望に合う候補を実際に生成して比較できます。「建物」の工房ではオリジナルの造形も持ち込めます。</p>
+ <h3>島を歩く</h3>
+ <p>ドラッグで見回し、ホイールかピンチで拡大。「歩く」で桟橋に降り、WASD・矢印キーか画面のスティックで進みます。「道を巡る」なら自動で歩けます。Esc で俯瞰に戻ります。</p>
+ <h3>ことばで変える</h3>
+ <p>「雪の岬に天文台」「春の入り江、青い屋根、空飛ぶクジラ」「港から丘の風車まで歩く」など。対応語を拾う簡易入力です。否定や複雑な条件は読み取れません。AI への自動送信はありません。</p>
+ <h3>作業を引き継ぐ</h3>
+ <p>しおりをナギの枝に結び、別の島に移動。木の位置が変わっても、札から戻れます。建物タブで中央を植え替えると、古い札は保留されます。</p>
+ <p>外部 AI の操作は「コード」から。実験用の保存先には機密情報を入力しないでください。</p>
+ <button class="close primary wide">島に戻る</button>
+</dialog>
+<dialog id="findDialog">
+ <div class="heading"><h2>暮らし方から島を探す</h2><button class="close" data-i="close" aria-label="閉じる"></button></div>
+ <p>希望を三つまで。今の種を含む16の地形に港や村、道をつくり、距離や高さを比べます。</p>
+ <div id="wishes"></div>
+ <button class="primary wide" id="find" data-i="locate">候補を探す</button>
+ <p id="searchMsg" role="status"></p>
+ <div id="results"></div>
+</dialog>
+<dialog id="workshop">
+ <div class="heading"><h2>Little L 工房</h2><button class="close" data-i="close" aria-label="閉じる"></button></div>
+ <p>各地点にひとつ、自分の作品を。場所を選び、下の見本の色や形を変えてみてください。地形を作り直すと、新しい敷地へ作品も移ります。</p>
+ <select id="plot" aria-label="作品を置く場所"></select>
+ <div class="row" id="samples"></div>
+ <textarea id="craft" rows="9" aria-label="Little L 作品" spellcheck="false"></textarea>
+ <div class="heading"><a href="https://github.com/yo4e/4der-worldseed/blob/main/CRAFT.md" data-i="external" rel="noopener" target="_blank">書き方と制限</a><span id="used"></span></div>
+ <p id="craftMsg" role="status"></p>
+ <div class="row"><button id="removeWork" class="line">取り外す</button><button id="placeWork" class="primary">この場所に置く</button></div>
+</dialog>
+<script type="module" src="ui/app.mjs"></script>
+</body>
+</html>
