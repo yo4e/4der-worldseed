@@ -73,6 +73,7 @@
    <section id="world">
     <div class="heading"><h2>島のかたち</h2><button class="link" id="shuffle" data-i="dice">別の島へ</button></div>
     <div id="forms"></div>
+    <button id="openInk" class="wide line" data-i="pencil"><span>ひと筆で島を描く</span></button>
     <div class="seedrow"><label for="seed">種の番号</label><input type="number" min="0" max="2147483647" step="1" id="seed"><button class="line" id="reseed" data-i="arrow" aria-label="番号から生成"></button></div>
     <button id="openFind" class="wide search" data-i="locate">暮らし方から島を探す</button>
     <hr>
@@ -133,7 +134,7 @@
     <a href="https://github.com/yo4e/4der-worldseed/blob/main/PARTNER.md" target="_blank" rel="noopener" data-i="external">ローカル連携の手順</a>
    </section>
    <footer>
-    <a href="https://github.com/yo4e/4der-worldseed/blob/main/RESEARCH.md" target="_blank" rel="noopener" data-i="external">研究ノート</a>
+    <a href="https://yo4e.github.io/4der-worldseed/research.html" target="_blank" rel="noopener" data-i="external">研究ノート</a>
     <a href="https://github.com/yo4e/4der-worldseed" target="_blank" rel="noopener" data-i="external">GitHub</a>
     <button id="startOver" class="link">初期の島へ</button>
    </footer>
@@ -148,7 +149,7 @@
  <input type="file" id="upload" accept=".json,application/json" hidden>
  <hr>
  <button class="line wide" id="share" data-i="share">景色のリンクをコピー</button>
- <p>リンクには島の設定だけを含めます。しおり・工房の作品・Little L の追加差分は JSON で持ち出せます。</p>
+ <p>リンクには島の設定（手描きの線を含む）だけを含めます。しおり・工房の作品・Little L の追加差分は JSON で持ち出せます。</p>
  <button class="line wide" id="exportLL" data-i="save">建物と空の物を保存　.ll</button>
  <button class="line wide" id="png" data-i="camera">今の景色を保存　.png</button>
  <hr><button class="line wide" id="sample" data-i="bookmark">作例「港の製図机」を開く</button>
@@ -158,6 +159,7 @@
 <dialog id="guide">
  <div class="heading"><h2>ひとつの種から、歩ける島へ</h2><button class="close" data-i="close" aria-label="閉じる"></button></div>
  <p>種の番号と地形を変えると、港と村、白樺の庭、海の見える丘を置き直し、歩ける道を引きます。</p>
+ <h3>島を描く</h3><p>「世界」→「ひと筆で島を描く」で地図に線を引くと、その線を中心に陸地が育ちます。線は中央に寄せて大きさをそろえます。手描きの島では共有リンクにもこの線が入ります。</p>
  <h3>場所を探す</h3><p>「海辺の村と静かな庭」と入力すると、希望に合う候補を実際に生成して比較できます。「建物」の工房ではオリジナルの造形も持ち込めます。</p>
  <h3>島を歩く</h3>
  <p>ドラッグで見回し、ホイールかピンチで拡大。「歩く」で桟橋に降り、WASD・矢印キーか画面のスティックで進みます。「道を巡る」なら自動で歩けます。Esc で俯瞰に戻ります。</p>
@@ -167,6 +169,23 @@
  <p>しおりをナギの枝に結び、別の島に移動。木の位置が変わっても、札から戻れます。建物タブで中央を植え替えると、古い札は保留されます。</p>
  <p>外部 AI の操作は「コード」から。実験用の保存先には機密情報を入力しないでください。</p>
  <button class="close primary wide">島に戻る</button>
+</dialog>
+<dialog id="inkDialog" aria-labelledby="inkTitle">
+ <div class="heading"><h2 id="inkTitle">ひと筆で島を描く</h2><button class="close" aria-label="閉じる" data-i="close"></button></div>
+ <div id="chart">
+  <canvas id="pad" width="672" height="672" aria-label="島の中心になる線を引く。下の見本からも選べます"></canvas>
+  <div id="plan">
+   <p>地図に指やマウスで線を引いてください。線の周りに陸地が広がり、指を離すと道ができます。</p>
+   <div id="stencils"></div>
+   <div id="key"><span>描いた線</span><span>道</span></div>
+   <div id="inkMsg" role="status"></div>
+   <div class="row">
+    <button id="retrace" class="line" data-i="undo">前の線</button>
+    <button id="inkSeed" class="line" data-i="dice">種を替える</button>
+   </div>
+   <button id="useInk" class="wide primary" data-i="check">この島をつくる</button>
+  </div>
+ </div>
 </dialog>
 <dialog id="findDialog">
  <div class="heading"><h2>暮らし方から島を探す</h2><button class="close" data-i="close" aria-label="閉じる"></button></div>

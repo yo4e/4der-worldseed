@@ -55,8 +55,11 @@ export class Explorer{
     this.mode=mode;this.site=site;this.notify();
   }
   home(){
-    this.center=[0,2,0];this.yaw=.17;this.pitch=.56;
-    this.radius=1;
+    // Keep a long southern tip and its harbour clear of the command bar.
+    const {x,z}=this.world.island.sites.port;
+    const reach=clamp((z+.17*x-20)/22);
+    this.center=[0,2,13*reach];this.yaw=.17;this.pitch=.56;
+    this.radius=1+.125*reach;
     this.update('orbit',null);
   }
   focus(site){

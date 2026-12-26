@@ -1,3 +1,4 @@
+import {drawingControls} from './drawing.mjs';
 import {searchControls,workshopControls} from './workshop.mjs';
 import {readWishes} from '../lib/search.mjs';
 import {keys,names,siteNames,display,describe,readWords,limits} from '../lib/recipe.mjs';
@@ -24,7 +25,8 @@ const params=new URLSearchParams(location.hash.slice(1));
 const token=location.hostname==='127.0.0.1'?params.get('partner'):null;
 window.addEventListener('hashchange',()=>location.reload());
 const deskMode=params.get('demo')==='desk'&&!token;
-const shared=params.get('island')||deskMode;
+const drawMode=params.has('draw')&&!token&&!deskMode;
+const shared=params.get('island')||deskMode||drawMode;
 if(token)history.replaceState(null,'',location.pathname);
 const undo=[],redo=[];
 let works,showSearch,world,painter,explorer,active='world',busy=false,stopped=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -138,6 +140,7 @@ function setupControls(){
   icons();
   for(const [k,id] of Object.entries(groups)){
     for(const [v,text] of Object.entries(names[k])){
+      if(k==='form'&&v==='sketch')continue;
       const b=button(text,()=>set({[k]:v},{site:k==='grove'?'garden':null,home:k==='form'||k==='extra'}));
       b.dataset.value=v;
       if(k==='form'){
@@ -250,6 +253,8 @@ function sync(){
   $('stats').textContent='SEED  '+r.seed;
   $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
   $('seed').value=r.seed;
+  option($('openInk'),null,r.form==='sketch');
+  $('openInk').querySelector('span').textContent=r.form==='sketch'?'手描きの島を描き直す':'ひと筆で島を描く';
   for(const [k,id] of Object.entries(groups))for(const b of $(id).children)option(b,null,b.dataset.value===r[k]);
   for(const k of ['hour','density','relief']){$(k).value=r[k];slider(k,r[k])}
   works.sync();syncNotes();syncCode();updateStatus();syncMotion();pins();
@@ -415,7 +420,7 @@ function syncCode(){
 function codeControls(){
   $('copyState').onclick=async()=>{
     const data={state:observe(world.book),values:names,ranges:limits,sites:world.island.sites};
-    const intro='4der Worldseed の世界を編集してください。返答は {"base":現在のrevision,"set":変更する設定だけ,"ops":Little L 1 の追加操作配列} 形式のJSON一件のみ。setとopsは片方だけでも可。valuesの英語キーを使い、rangesの範囲内に。任意のcraftsは {port|garden|village|hill:Little L のローカルな形やgroup文の文字列}、1地点8,000 UTF-8 B以内、指定された場所だけを上書き、nullで削除。def、設定、edit不可。opsは島の建物と空のLittle L層への変更で、既存操作の後に追加。地形を変えると場所は自動で移ります。日本語の見出しを値には使わないでください。';
+    const intro='4der Worldseed の世界を編集してください。返答は {"base":現在のrevision,"set":変更する設定だけ,"ops":Little L 1 の追加操作配列} 形式のJSON一件のみ。setとopsは片方だけでも可。valuesの英語キーを使い、rangesの範囲内に。手描きの島にするにはsetにform:"sketch"とink:[[x,z],...]を同時に渡す。2〜24点、連続重複なし、各軸の最小と最大の和は±1以内、長辺68、各座標は-34〜34の整数。任意のcraftsは {port|garden|village|hill:Little L のローカルな形やgroup文の文字列}、1地点8,000 UTF-8 B以内、指定された場所だけを上書き、nullで削除。def、設定、edit不可。opsは島の建物と空のLittle L層への変更で、既存操作の後に追加。地形を変えると場所は自動で移ります。日本語の見出しを値には使わないでください。';
     toast(await copy(intro+'\n'+JSON.stringify(data))?'AI 用の説明と状態をコピーしました。しおりは含みません。':'コピーできませんでした');
   };
   $('copyLL').onclick=async()=>toast(await copy(world.source)?'Little L をコピーしました':'コピーできませんでした');
@@ -527,10 +532,12 @@ async function start(){
   setupControls();
   const tools={getWorld:()=>world,set,node,button,commit,explorer,toast};
   works=workshopControls(tools);
+  drawingControls(tools);
   showSearch=searchControls(tools);
   let book=blank();
   if(token)book={...await request(),notes:[]};
   else if(deskMode)book=deskExample();
+  else if(drawMode)book=blank();
   else if(shared){
     try{book=blank(JSON.parse(shared))}catch{toast('リンクの設定が無効です。初期の島を表示します。',true)}
   }else{
@@ -545,6 +552,7 @@ async function start(){
     auto=false;install(materialize(blank()));toast('記録を復元できません。元の記録は上書きしません。',true);
   }
   tab(deskMode?'notes':'world');if(deskMode){if(!$('memo').value)selectNoteTarget(7);works.focus('port')}$('loading').hidden=true;
+  if(drawMode)$('openInk').click();
   if(token)setInterval(poll,900);
   requestAnimationFrame(frame);
 }

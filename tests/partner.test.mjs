@@ -174,3 +174,19 @@ test('static entry point serves the app with no Partner session or API', async t
     assert.equal((await fetch(app.url+path)).status,404);
   }
 });
+
+test('Partner · hold onto a drawn island across external edits and reject malformed strokes',async t=>{
+  const {cli,call}=await session(t);
+  const ink=[[27,-34],[4,-32],[-15,-22],[-24,-10],[-27,1],[-23,15],[-12,26],[5,32],[24,34]];
+  const out=await cli('apply',JSON.stringify({base:0,set:{form:'sketch',ink}}));
+  assert.equal(out.code,0);
+  assert.deepEqual(JSON.parse(out.out).recipe.ink,ink);
+  const patch={base:1,set:{form:'sketch',ink:[[5,5],[5,5]]}};
+  assert.equal((await call('/apply',{patch})).status,400);
+  const next=await call('/apply',{patch:{base:1,set:{season:'winter'}}});
+  assert.equal(next.status,200);
+  assert.deepEqual(next.json().recipe.ink,ink);
+  const scene=await call('/apply',{patch:{base:2,set:{form:'ridge'}}});
+  assert.equal(scene.status,200);
+  assert.ok(!Object.hasOwn(scene.json().recipe,'ink'));
+});

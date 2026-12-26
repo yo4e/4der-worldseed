@@ -60,6 +60,7 @@ export function searchControls({getWorld,set,node,button}){
     $('find').disabled=true;
     const before=getWorld().book;
     const r={...before.recipe,...changes};
+    if(r.form!=='sketch')delete r.ink;
     msg.textContent='海岸と道を測っています…';
     worker=new Worker(new URL('./search-worker.mjs',import.meta.url),{type:'module'});
     worker.onerror=()=>{stop();msg.textContent='候補を生成できませんでした。'};

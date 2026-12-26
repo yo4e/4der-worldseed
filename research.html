@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fbfbf6">
+<title>島を描き直したら、机はどこへ行く？ — 4der Worldseed 研究ノート</title>
+<link rel="icon" href="assets/seed.svg">
+<style>
+*{box-sizing:border-box}
+body{color:#183938;background:#fbfbf6;font:16px/2 -apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;margin:0}
+main,nav,footer{width:min(1030px,90%);margin:auto}
+nav,footer,.links,.legend,.pair{display:flex;align-items:center;justify-content:space-between;gap:18px}
+nav{height:84px;border-bottom:1px solid #c8d9d1}
+a{color:#126358;text-underline-offset:4px;text-decoration-thickness:1px}
+a:hover{color:#933e19}
+.brand{display:flex;gap:10px;align-items:center;font:700 25px Georgia,serif;letter-spacing:-.8px;color:inherit;text-decoration:none}
+.brand img{width:35px}
+nav a:last-child,footer{font-size:14px}
+h1,h2{font-family:Georgia,"Hiragino Mincho ProN","Yu Mincho",serif;letter-spacing:.015em;line-height:1.48;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,52px);margin:15px 0 20px}
+h2{font-size:clamp(25px,3vw,36px);margin:6px 0 20px}
+p{margin:0 0 20px}
+header,section,.text{max-width:740px;margin:0 auto}
+header{padding:55px 0 20px}
+section{padding:45px 0 28px;border-top:1px solid #d5dfd7}
+.eyebrow{color:#9d4c26;font-size:13px;letter-spacing:.12em;font-weight:650}
+figure{padding:0;margin:0 auto 50px}
+figure img{width:100%;display:block}
+figcaption,.legend{max-width:740px;margin:14px auto;color:#4e6562;font-size:14px;line-height:1.8}
+.legend{font-weight:600;color:#23534b;gap:10px}
+input{min-width:50px;flex:1;accent-color:#195d51;cursor:ew-resize}
+#view{position:relative;overflow:hidden;border-radius:16px;background:#d0e4d9;aspect-ratio:1080/900;max-width:880px;margin:auto;--split:48%}
+#view img{position:absolute;top:0;left:0;width:133.333%}
+#spring{clip-path:inset(0 calc(100% - var(--split) * .75) 0 0)}
+#view:after{content:"";position:absolute;left:var(--split);top:0;height:100%;width:2px;background:#fff;box-shadow:0 0 8px #39484385}
+.pair{gap:12px}
+.pair a{width:50%;border-radius:11px;overflow:hidden;border:1px solid #dbe6d9}
+.links{justify-content:flex-start;column-gap:26px;row-gap:12px;flex-wrap:wrap;font-size:14px;font-weight:650;margin:25px 0 8px}
+.go{display:inline-flex;background:#145c50;color:white;border-radius:10px;padding:7px 16px;text-decoration:none}
+.go:hover{background:#274842;color:white}
+table{border-collapse:collapse;margin:25px 0;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+td,th{padding:11px 9px;text-align:right;border-bottom:1px solid #d5dfd7}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:#34534b;background:#e6efe7}
+footer{padding:24px 0 40px;border-top:1px solid #c8d9d1;flex-wrap:wrap}
+@media(max-width:640px){
+ body{font-size:15px;line-height:1.92}
+ nav{height:64px}
+ .brand{font-size:22px}
+ header{padding-top:36px}
+ section{padding-top:32px}
+ .pair{flex-direction:column}
+ .pair a{width:100%}
+ th,td{font-size:13px;padding:8px 5px}
+ figure{margin-bottom:32px}
+}
+</style>
+</head>
+<body>
+<nav><a class="brand" href="./"><img src="assets/seed.svg" alt="">Worldseed</a><a href="./">島を開く ↗</a></nav>
+<main>
+<header>
+<div class="eyebrow">4der 研究ノート　／　2026.12.26</div>
+<h1>島を描き直したら、<br>机はどこへ行く？</h1>
+<p>春の入り江で地図を描き始めた。明日は雪の岬で続きを描きたい。港の場所も海岸の向きも変わるとしたら、何を保存しておけば自分の机に戻れるだろう。</p>
+</header>
+<figure>
+<div id="view">
+ <img src="media/after.jpg" alt="冬の岬に移った製図机">
+ <img id="spring" src="media/desk.jpg" alt="春の入り江に置いた製図机">
+</div>
+<label class="legend">春の入り江<input id="compare" type="range" min="0" max="100" value="48" aria-label="春の画像が占める幅">冬の岬</label>
+<figcaption>スライダーで二つの港を見比べてください。同じ机を同じ距離から見ています。地形を変えた結果、机は48.37 m移り、明日の作業を書いたしおりも一緒に移りました。</figcaption>
+</figure>
+<section>
+<div class="eyebrow">01　／　何を残すか</div>
+<h2>世界と、そこで続けること</h2>
+<p><a href="https://github.com/yo4e/4der/blob/main/docs/PROTOTYPE.md">4der の試作仕様</a>を読むと、AI の接続が切れても場所は残り、再訪すれば昨日の続きを始められることが大事になる。そこで Worldseed では、島の設定、工作物とその編集、作業のしおりを分けて記録した。</p>
+<p><a href="https://github.com/yo4e/PetiteTomatoes">Petite Tomatoes</a> の実験03と04から得た教訓は、描画する粒度が変わる物にも、同じ部位を指せる手掛かりが要ることだ。庭の三本の白樺を元の生成式で描き、枝の長さに対する比率でしおりを結んだ。木を植え替えたときはしおりを保留し、別の木に勝手に結び直すのを防ぐ。</p>
+<p><a href="https://github.com/yo4e/LittleL">Little L</a> は島に置く建物や机を書く言語として使った。扉一枚の色を変えたいときは扉の名前を指定する。<a href="https://peterwonka.net/Publications/pdfs/2019.EG.Lipp.LocalEditingProceduralModels.pdf">Lipp らの局所編集の研究</a>を参考に、島をつくる規則と個別の変更を分けた。外部から島を編集するプログラムにはしおり本文を渡さない。</p>
+<div class="links"><a class="go" href="./#demo=desk">港の机を訪ねる ↗</a><a href="https://github.com/yo4e/4der-worldseed/blob/main/ANCHORS.md">3プロジェクトの調査</a><a href="https://github.com/yo4e/4der-worldseed/blob/main/COMPARISON.md">失敗を含む20場面</a></div>
+</section>
+<section>
+<div class="eyebrow">02　／　人が決めること</div>
+<h2>ひと筆で、島の曲がり方を決める</h2>
+<p><a href="https://doi.org/10.1111/j.1467-8659.2010.01806.x">Hnaidi らの研究</a>では線で稜線や川床を指定できる。島では線そのものを陸の中心にした。人が描く線は最大24点。そこからの距離で海岸の大枠が決まる。海岸の出入りや起伏は種に任せた。右へ曲げた島は種を替えても右へ曲がる。</p>
+</section>
+<figure>
+<div class="pair"><a href="media/ink.jpg"><img loading="lazy" src="media/ink.jpg" alt="三日月の地図と手描きの線"></a><a href="media/crescent.jpg"><img loading="lazy" src="media/crescent.jpg" alt="生成された三日月の島の全景"></a></div>
+<figcaption>種 4217。同じ9点から起こした地図と3Dの島。赤い点線が陸地の中心で、薄い黄色が散歩道。港から丘の風車までは道に沿って86.6 m。画像を押すと大きく見られます。</figcaption>
+<div class="links text"><a class="go" href="./#draw">ひと筆で島を描く ↗</a><a href="https://github.com/yo4e/4der-worldseed/blob/main/SKETCH.md">手描きの手法と座標例</a></div>
+</figure>
+<section>
+<div class="eyebrow">03　／　機械に任せること</div>
+<h2>どんな島で暮らしたいか</h2>
+<p><a href="https://perso.liris.cnrs.fr/egalin/Articles/2012-villages.pdf">Emilien らの村落生成</a>に倣い、土地の向き不向きから拠点を選び、道を引いた。「海辺の村と静かな庭」と希望を伝えたら、同じ形の規則で16島をつくり、条件を測ってから選べるようにした。</p>
+<table><thead><tr><th>入り江の種</th><th>村から海</th><th>庭から港・村の近い方</th></tr></thead>
+<tbody><tr><td>元の島　4217</td><td>13.3 m</td><td>20.1 m</td></tr>
+<tr><td>候補1　4214</td><td>14.9 m</td><td><b>26.2 m</b></td></tr>
+<tr><td>候補2　4219</td><td>17.3 m</td><td>25.1 m</td></tr>
+<tr><td>候補3　4223</td><td><b>11.5 m</b></td><td>23.1 m</td></tr></tbody></table>
+<p>静けさを優先すれば候補1。元の島より海にも近づきたいなら候補3。「静か」は港や村からの距離で近似している。風の音や人の往来を含めた住み心地は、実際に訪ねる人に聞いてみたい。</p>
+<div class="links"><a class="go" href="./#island=%7B%22seed%22%3A4223%7D">候補3を歩く ↗</a><a href="https://github.com/yo4e/4der-worldseed/blob/main/SEARCH.md">希望の測り方と384島の比較</a></div>
+</section>
+<section>
+<div class="eyebrow">04　／　検証の範囲</div>
+<h2>残っている課題</h2>
+<p>初期の島の設定は146 B。展開すると頂点だけで約5.77 MB使う。種だけを保存する仕組みは持ち運びには役立つが、描画中も軽いとは言えない。次に減らしたいのは、庭の木に近づいたときにほかの植物まで作り直す費用だ。</p>
+<p>手描きの512島で1,536本の自動散歩経路を検査し、測定点に通行を妨げる箇所はなかった。道の外の自由歩行や、どんな作品でも地形と重ならないことまでは確認できていない。同一性の試験では形と識別情報をすべて使い回した別の物に、しおりが誤って結ばれた。残った手掛かりだけでは個体を区別できない場合がある。</p>
+<p>この試作の日本語入力は対応語を読む方式。外部の AI や人が同じ JSON で変更を提案できる。4der 本体への組み込み、多人数のオンライン同期、実機での性能検証はこれからの課題だ。</p>
+<div class="links"><a href="https://github.com/yo4e/4der-worldseed/blob/main/RESEARCH.md">先行研究と採否</a><a href="https://github.com/yo4e/4der-worldseed/blob/main/VERIFICATION.md">検証と再現手順</a><a href="https://github.com/yo4e/4der-worldseed/blob/main/PARTNER.md">外部から編集する</a></div>
+</section>
+</main>
+<footer><a href="./">Worldseed に戻る</a><a href="https://github.com/yo4e/4der-worldseed">GitHub　↗</a></footer>
+<script>
+const slider=document.getElementById('compare');
+slider.oninput=()=>document.getElementById('view').style.setProperty('--split',slider.value+'%');
+slider.oninput();
+</script>
+</body>
+</html>

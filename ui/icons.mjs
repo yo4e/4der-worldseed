@@ -1,4 +1,5 @@
 const paths={
+pencil:'M4 16 16 4l4 4L8 20l-5 1Zm10-10 4 4m-7 10h10',
 undo:'M8 4 3 9l5 5M4 9h10a6 6 0 0 1 0 12h-3',
 redo:'M16 4l5 5-5 5m4-5H10a6 6 0 0 0 0 12h3',
 down:'m6 9 6 6 6-6',close:'M6 6l12 12M6 18 18 6',
