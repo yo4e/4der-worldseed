@@ -225,55 +225,51 @@ function setupControls(){
 function roomControls(){
   const dlg=$('roomDialog');
   const places={west:'村の西',east:'村の東',north:'村の北',mill:'丘の風車',beacon:'丘の灯台',observatory:'丘の天文台'};
-  function open(key,enter){
+  function open(key){
     const r=world.props.rooms.find(v=>v.key===key);
     dlg.close();
     if(!r)return toast('建物が変わりました。もう一度選んでください。');
-    if(!explorer.visit.porch(r,enter))toast('玄関に着きました。扉に向かって進んでください。');
+    explorer.visit.porch(r);
     canvas.focus({preventScroll:true});
   }
   $('indoors').onclick=()=>{
     const list=$('roomList');list.replaceChildren();
     for(const key of ['west','east','north',world.book.recipe.landmark]){
-      const row=node('div'),label=node('span',roomNames[key]);
+      const label=node('span',roomNames[key]);
       label.prepend(node('small',places[key]));
-      const go=button('',()=>open(key,true),'door');
-      go.append(label,icon('arrow'));go.dataset.room=key;
-      const porch=button('玄関へ',()=>open(key,false),'','line');
-      porch.dataset.porch=key;porch.setAttribute('aria-label',roomNames[key]+'の玄関へ');
-      if(!world.props.rooms.some(v=>v.key===key)){
-        go.disabled=porch.disabled=true;porch.textContent='入室不可';
-      }
-      row.append(go,porch);list.append(row);
+      const go=button('',()=>open(key),'door');
+      go.dataset.porch=key;
+      go.disabled=!world.props.rooms.some(v=>v.key===key);
+      go.append(label,go.disabled?node('small','利用不可'):icon('arrow'));
+      list.append(go);
     }
     $('roomWarning').hidden=world.props.rooms.length===4;
     dlg.showModal();
   };
-  function cross(){
-    if(!explorer.visit.cross())toast('床の中央に寄ってから、もう一度お試しください。');
-    canvas.focus({preventScroll:true});
-  }
-  $('enterRoom').onclick=$('leaveRoom').onclick=cross;
-  window.addEventListener('keydown',e=>{
-    if(e.code!=='KeyE'||e.repeat||e.metaKey||e.ctrlKey||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||document.querySelector('dialog[open]'))return;
-    if(!$('roomAction').hidden){e.preventDefault();cross()}
-  });
+  explorer.blocked=()=>toast('扉から少し離れて、もう一度ノブに触れてください。');
 }
+const coarse=matchMedia('(pointer: coarse)');
 function syncVisit(){
-  const v=explorer.visit;
+  const v=explorer.visit,stage=$('stage');
   const key=v.inside?v.room.key:'';
-  if(key!==$('stage').dataset.room)$('stage').dataset.room=key;
-  const show=!v.guide&&(v.inside||v.near);
-  $('roomAction').hidden=!show;
+  if(key!==stage.dataset.room)stage.dataset.room=key;
+  if(v.state!==stage.dataset.door)stage.dataset.door=v.state;
   $('map').hidden=explorer.mode==='orbit'||v.inside;
-  if(show){
-    if($('roomLabel').textContent!==v.room.name)$('roomLabel').textContent=v.room.name;
-    const label=Math.cos(explorer.yaw-v.room.yaw)<0?'振り向いて入る':'入る';
-    const entry=$('enterRoom');
-    if(entry.lastChild.textContent!==label)entry.lastChild.textContent=label;
-    entry.hidden=v.inside;
-    $('leaveRoom').hidden=!v.inside;
+  const hint=$('doorHint');
+  let message='';
+  if(v.near&&!v.moving){
+    const target=v.target,touch=coarse.matches;
+    hint.classList.toggle('high',!!target&&target.y+target.size>canvas.clientHeight-85);
+    if(v.open){
+      if(Math.cos(explorer.yaw-v.room.yaw)>.9)message=touch?'スティックで前へ':'W・↑ で前へ';
+    }else if(v.reach>.95&&Math.cos(explorer.yaw-v.room.yaw)>.7&&
+             (!target||target.y>canvas.clientHeight-45)){
+      message='少し下がってノブを見る';
+    }else if(target){
+      message=touch?'ノブをタップ':'ノブをクリック  ·  E';
+    }
   }
+  if(hint.textContent!==message)hint.textContent=message;
 }
 function tab(name){
   active=name;panel.hidden=false;
@@ -298,7 +294,7 @@ function updateView(){
   $('routeName').textContent='港 → '+siteNames[site];
   $('stick').hidden=mode!=='walk';$('zoom').hidden=!orbit;$('dock').hidden=!orbit||!!site;
   syncVisit();
-  $('hint').textContent=orbit?'ドラッグで回転　·　スクロールで拡大':'ドラッグで見回す　·　WASD で移動';
+  $('hint').textContent=orbit?'横スクロール・ドラッグで回転　·　縦でズーム':'横スクロール・ドラッグで見回す　·　WASD で移動';
   if(mode==='tour')$('hint').textContent='道を巡っています。ドラッグで自由に歩けます。';
   dirty=true;
 }
@@ -333,7 +329,7 @@ function pins(){
     b.title=m.text;b.setAttribute('aria-label','しおり '+(i+1));
     $('pins').append(b);
     const k=JSON.stringify(m.point),offset=groups.get(k)??0;
-    groups.set(k,offset+1);pinCache.push({b,p:m.point,offset});
+    groups.set(k,offset+1);pinCache.push({b,p:m.point,offset,object:m.target.object});
   });
 }
 // Preserve the actual object and its shape across changes to the list of works.
@@ -552,7 +548,7 @@ function frame(now){
   if(document.hidden){baseTime=now;requestAnimationFrame(frame);return}
   const dt=Math.min((now-baseTime)/1000,.1);
   // Capped redraw while idle. Frozen stills render only on camera, input or size changes.
-  const travel=explorer.visit.guide||explorer.mode==='tour'||explorer.keys.size||explorer.stick.some(Boolean);
+  const travel=explorer.visit.moving||explorer.mode==='tour'||explorer.keys.size||explorer.stick.some(Boolean);
   if(!dirty&&!travel&&(stopped||dt<1/32)){requestAnimationFrame(frame);return}
   baseTime=now;dirty=false;
   if(!stopped)elapsed+=dt;
@@ -570,9 +566,10 @@ function frame(now){
   painter.render(cam,previewHour??r.hour,elapsed,r.season==='winter',world.props.pivot,world.props.spin,r.season,world.island.sites,explorer.visit.room,explorer.visit.swing);
   if(!$('map').hidden)drawMap(cam);
   if(explorer.mode==='tour')$('travel').querySelector('progress').value=explorer.fraction;
-  for(const {p,b,site,offset} of pinCache){
+  for(const {p,b,site,offset,object} of pinCache){
     const pos=cam.project(p);
-    b.hidden=explorer.visit.inside||!pos||(site&&!!(explorer.mode!=='orbit'||explorer.site))||(!site&&pos[2]<.7);
+    const onLeaf=explorer.visit.room&&object===explorer.visit.room.id+'/door';
+    b.hidden=(onLeaf&&explorer.visit.swing>0)||explorer.visit.inside||!pos||(site&&!!(explorer.mode!=='orbit'||explorer.site))||(!site&&pos[2]<.7);
     if(!b.hidden)b.style.transform='translate('+Math.round(pos[0]-(site?12:11)+(offset||0)*25)+'px,'+Math.round(pos[1]+(site?-12:12))+'px)';
   }
   requestAnimationFrame(frame);

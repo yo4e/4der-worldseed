@@ -1,6 +1,7 @@
 import {add,sub,mul,unit,lerp,clamp,smooth} from '../lib/geometry.mjs';
-import {allowed,roomFloor} from '../lib/rooms.mjs';
-import {Visit} from './visit.mjs';
+import {allowed,local,roomFloor} from '../lib/rooms.mjs';
+import {scrollIntent} from './scroll.mjs';
+import {Visit,hitsKnob} from './visit.mjs';
 import {camera} from './render.mjs';
 
 export function floor(world,x,z){
@@ -17,7 +18,14 @@ export function floor(world,x,z){
 export function clear(world,x,z,visit=null){
   const {hill,garden}=world.island.sites;
   const active=visit?.room;
-  if(active&&!allowed(active,visit.blocks,x,z))return false;
+  if(active&&!visit.open){
+    // Stop a forward approach where the handle is still in view. A visitor
+    // already closer can always back away or move sideways.
+    const [u,v]=local(active,x,z);
+    if(Math.abs(u)<.55&&v>active.doorZ&&v<active.doorZ+1.13&&
+       v<local(active,...visit.owner.foot)[1]-1e-7)return false;
+  }
+  if(active&&!allowed(active,visit.blocks,x,z,visit.open))return false;
   const tower=world.props.rooms?.find(r=>r.tower)??hill;
   if(!active?.tower&&Math.hypot(x-tower.x,z-tower.z)<2.29)return false;
   if(Math.abs(x-garden.x)<1.55&&Math.abs(z-garden.z-3)<.6)return false;
@@ -66,7 +74,7 @@ export class Explorer{
     }
   }
   update(mode,site){
-    this.mode=mode;this.site=site;this.visit.guide=null;this.visit.sync();this.notify();
+    this.mode=mode;this.site=site;this.visit.sync();this.notify();
   }
   home(){
     // Keep a long southern tip and its harbour clear of the command bar.
@@ -108,19 +116,23 @@ export class Explorer{
   move(dt){
     const k=code=>+(this.keys.has('Key'+code)||this.keys.has('Arrow'+({W:'Up',A:'Left',S:'Down',D:'Right'})[code]));
     const f=k('W')-k('S')-this.stick[1],r=k('D')-k('A')+this.stick[0];
-    if(!f&&!r){this.visit.step(dt);return}
-    this.visit.guide=null;
+    this.visit.step(dt);
+    if(!f&&!r)return;
     if(this.mode==='tour')this.disembark();
     if(this.mode!=='walk')this.walk(this.site||'port');
-    const a=this.yaw, speed=(this.keys.has('ShiftLeft')?6:3.65)*dt/Math.max(1,Math.hypot(f,r));
+    const a=this.yaw,speed=(this.keys.has('ShiftLeft')?6:3.65-this.visit.reach*1.93)*dt/Math.max(1,Math.hypot(f,r));
     const dx=(Math.cos(a)*r-Math.sin(a)*f)*speed,dz=(-Math.sin(a)*r-Math.cos(a)*f)*speed;
     const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.052));
     for(let i=0;i<steps;i++){
       this.visit.sync();
       const [x,z]=this.foot,h=floor(this.world,x,z);
       const a=dx/steps,b=dz/steps;
-      for(const [nx,nz] of [[x+a,z+b],[x+a,z],[x,z+b]]){
-        if(x===nx&&z===nz)continue;
+      // Slide along the building's own axes. Sliding on global X/Z can
+      // deflect a straight approach to a rotated door into the jamb.
+      const {c,s}=this.visit.room??{c:1,s:0};
+      const u=a*c-b*s,v=a*s+b*c;
+      for(const [nx,nz] of [[x+a,z+b],[x+u*c,z-u*s],[x+v*s,z+v*c]]){
+        if(Math.abs(x-nx)+Math.abs(z-nz)<1e-8)continue;
         const next=floor(this.world,nx,nz);
         if(next>.01&&Math.abs(next-h)<.25+1.2*Math.hypot(x-nx,z-nz)&&clear(this.world,nx,nz,this.visit)){
           this.foot=[nx,nz];break;
@@ -144,7 +156,7 @@ export class Explorer{
       eye[1]=Math.max(eye[1],this.world.island.height(eye[0],eye[2])+1.35,1.45);
     }else if(this.mode==='walk'){
       const [x,z]=this.foot;
-      const reach=this.visit.swing/(Math.PI/2);
+      const reach=this.visit.reach;
       eye=[x,floor(this.world,x,z)+1.63-.18*reach,z];
       aim=add(eye,[-axis[0],s,-axis[2]]);
       fov=1.11+reach*(aspect<1? .46:.19);
@@ -171,18 +183,38 @@ export class Explorer{
   bind(){
     const canvas=this.canvas,pointers=new Map();
     const pinch=()=>{const [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)};
-    const release=e=>pointers.delete(e.pointerId);
-    canvas.onpointercancel=canvas.onlostpointercapture=canvas.onpointerup=release;
+    const hit=e=>{
+      const rect=canvas.getBoundingClientRect();
+      return hitsKnob(this.visit.target,e.clientX-rect.left,e.clientY-rect.top,e.pointerType!=='mouse');
+    };
+    const cancel=e=>pointers.delete(e.pointerId);
+    canvas.onpointercancel=canvas.onlostpointercapture=cancel;
+    canvas.onpointerup=e=>{
+      const p=pointers.get(e.pointerId);
+      cancel(e);
+      if(p?.door&&!p.drag&&p.door===this.visit.room&&
+          Math.hypot(e.clientX-p.ox,e.clientY-p.oy)<=p.slop&&hit(e)){
+        this.visit.toggle();canvas.style.cursor='';
+      }
+    };
     canvas.onpointerdown=e=>{
       canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
-      pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      for(const p of pointers.values())p.door=null;
+      const door=!pointers.size&&e.button===0&&hit(e)?this.visit.room:null;
+      pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY,
+        door,slop:e.pointerType==='mouse'?5:11,drag:false});
     };
     canvas.onpointermove=e=>{
-      if(!pointers.has(e.pointerId))return;
+      if(!pointers.has(e.pointerId)){
+        if(e.pointerType==='mouse')canvas.style.cursor=hit(e)?'pointer':'';
+        return;
+      }
+      const p=pointers.get(e.pointerId);
+      if(p.door&&!p.drag&&Math.hypot(e.clientX-p.ox,e.clientY-p.oy)<=p.slop)return;
+      p.drag=true;canvas.style.cursor='';
       const before=pointers.size===2?pinch():0;
-      const p=pointers.get(e.pointerId),dx=e.clientX-p.x,dy=e.clientY-p.y;
+      const dx=e.clientX-p.x,dy=e.clientY-p.y;
       p.x=e.clientX;p.y=e.clientY;
-      if(dx||dy)this.visit.guide=null;
       if(before){this.zoom(before/Math.max(1,pinch()));return}
       if(this.mode==='tour')this.disembark();
       const orbit=this.mode==='orbit';
@@ -190,13 +222,28 @@ export class Explorer{
       this.yaw-=dx*factor;
       this.pitch=clamp(this.pitch+dy*factor*(orbit?1:-1),orbit?.067:-1.34,1.41);
     };
-    canvas.onwheel=e=>{if(this.mode==='orbit'){e.preventDefault();this.zoom(Math.exp(clamp(e.deltaY,-100,100)*.0023))}};
+    let last;
+    canvas.addEventListener('wheel',e=>{
+      last=scrollIntent(e,last);
+      if(last.axis==='x'){
+        e.preventDefault();
+        if(!last.turn)return;
+        if(this.mode==='tour')this.disembark();
+        this.yaw-=last.turn;
+        canvas.style.cursor='';
+      }else if(this.mode==='orbit'&&last.axis==='y'){
+        e.preventDefault();this.zoom(last.zoom);
+      }
+    },{passive:false});
     window.addEventListener('keydown',e=>{
       if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.metaKey||e.ctrlKey||document.querySelector('dialog[open]'))return;
       if(e.code==='Escape')this.home();
+      if(e.code==='KeyE'&&!e.repeat&&(this.visit.near||this.visit.inside)){
+        e.preventDefault();this.visit.toggle();
+      }
       if(/^(Key[WASD]|Arrow(Left|Right|Up|Down)|ShiftLeft)$/.test(e.code)){this.keys.add(e.code);e.preventDefault()}
     });
     window.addEventListener('keyup',e=>this.keys.delete(e.code));
-    window.addEventListener('blur',()=>{this.keys.clear();this.stick=[0,0]});
+    window.addEventListener('blur',()=>{pointers.clear();this.keys.clear();this.stick=[0,0]});
   }
 }

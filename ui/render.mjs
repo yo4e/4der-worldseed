@@ -160,6 +160,11 @@ void main(){
                +warm*nl*vis*daylight*.33);
     c*=.975+.045*noise(q.xz*12.+q.y*5.);
   }
+  if(kind==7.){
+    vec3 v=normalize(eye-world);
+    float shine=pow(max(0.,dot(n,normalize(v+.48*upV-.32*rightV))),9.);
+    c=albedo*(.80+.31*n.y+.16*vis)+vec3(1.,.94,.74)*shine*.8;
+  }
   c*=.89+.11*smoothstep(-.05,1.4,world.y);
   float d=length(world-eye);
   float fog=1.-exp(-.000008*d*d);

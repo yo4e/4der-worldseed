@@ -1,8 +1,8 @@
-// Visit a real doorway in island coordinates. The guided walk and free walking
-// use the same floor, openings and furniture. Only one room is expanded.
+// The door is a part of the world. Toggling it never changes the camera or
+// player position. Only the current building needs an interior mesh.
 import {smooth} from '../lib/geometry.mjs';
 import {buildInterior} from '../lib/interior.mjs';
-import {allowed,atDoor,contains,local,outside} from '../lib/rooms.mjs';
+import {atDoor,contains,inSwing,local,outside} from '../lib/rooms.mjs';
 
 function choose(rooms,x,z){
   let best=2.55,chosen=null;
@@ -13,70 +13,63 @@ function choose(rooms,x,z){
   }
   return chosen;
 }
-function lineFree(r,blocks,a,b){
-  const n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.035);
-  for(let i=1;i<=n;i++){
-    const t=i/n,p=outside(r,a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t);
-    if(!allowed(r,blocks,...p))return false;
+
+// Use the same hinge and rotation as the vertex shader. Select the knob
+// facing the eye, including when looking back from the far side of the door.
+export function knobTarget(r,angle,cam,width,height){
+  if(!r?.knob||!cam)return null;
+  const [x,z]=local(r,cam.eye[0],cam.eye[2]);
+  const c=Math.cos(angle),s=Math.sin(angle),k=r.knob;
+  const side=(x+r.half)*s+(z-r.doorZ)*c>=0?1:-1;
+  const u=-r.half+(k.x+r.half)*c+side*k.z*s;
+  const v=r.doorZ-(k.x+r.half)*s+side*k.z*c;
+  // A jamb can conceal an open door from an oblique approach.
+  if(z>r.doorZ&&v<r.doorZ){
+    const cut=x+(u-x)*(z-r.doorZ)/(z-v);
+    if(Math.abs(cut)>r.half+.01)return null;
   }
-  return true;
+  const [a,b]=outside(r,u,v);
+  const point=cam.project([a,r.floor+k.y,b]);
+  if(!point)return null;
+  const [px,py,depth]=point;
+  const size=height*.5*k.radius/(depth*cam.lens[1]);
+  if(px< -size||py< -size||px>width+size||py>height+size)return null;
+  return {x:px,y:py,size};
 }
 
-// A turn inside the centre aisle avoids the open door. Check the whole route
-// before starting, including when returning from the side of a worktable.
-export function doorwayPath(r,blocks,from,leaving){
-  const [x,z]=from,stop=leaving?r.doorZ+1.77:.74,centre=[0,.62];
-  const options=leaving?
-    [[from,centre],[from,[x,.42],[0,.42]],[from,[x,.18],[0,.18]],
-     [from,[0,z]],[from,[x,.64],centre],[from,[Math.sign(x)*.74,.42],[0,.42]]]:
-    [[from,[0,z]],[from,[x,r.doorZ+.83],[0,r.doorZ+.83]],
-      [from,[x,r.doorZ+.99],[0,r.doorZ+.99]]];
-  for(const path of options){
-    if(!leaving&&Math.abs(x)<.12)path.splice(1);
-    path.push([0,stop]);
-    if(path.slice(1).every((b,i)=>lineFree(r,blocks,path[i],b)))
-      return path.map(p=>outside(r,...p));
-  }
-  return detour(r,blocks,from,[0,stop]);
-}
-
-// A planter or a corner of a rotated table can hide the whole centre aisle.
-// Search from the actual foot position, then straighten the checked segments.
-// Only used when the short paths above all fail. No per-frame path search.
-function detour(r,blocks,from,dest){
-  const queue=[{p:from,u:0,v:0}],seen=new Set([0]);
-  for(const node of queue){
-    if(lineFree(r,blocks,node.p,dest)){
-      const route=[dest,node.p];
-      for(let a=node.prev;a;a=a.prev){
-        if(lineFree(r,blocks,a.p,route.at(-2)))route.pop();
-        route.push(a.p);
-      }
-      return route.reverse().map(p=>outside(r,...p));
-    }
-    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
-      const u=node.u+dx,v=node.v+dz,key=u*256+v;
-      const p=[from[0]+.065*u,from[1]+.065*v];
-      if(Math.abs(p[0])>1.8||p[1]< -1.72||p[1]>r.doorZ+2.25||seen.has(key))continue;
-      if(!lineFree(r,blocks,node.p,p))continue;
-      seen.add(key);
-      queue.push({u,v,p,prev:node});
-    }
-  }
-  return null;
+export function hitsKnob(target,x,y,touch=false){
+  if(!target)return false;
+  // CSS pixels, independent of framebuffer resolution and device pixel ratio.
+  const radius=Math.max(touch?29:20,Math.min(85,target.size*1.6+(touch?10:6)));
+  return Math.hypot(x-target.x,y-target.y)<=radius;
 }
 
 export class Visit{
   constructor(owner,upload){
     this.owner=owner;this.upload=upload;
-    this.room=null;this.inside=false;this.near=false;
-    this.guide=null;this.swing=0;this.blocks=[];
+    this.room=null;this.inside=false;this.near=false;this.reach=0;
+    this.opening=false;this.progress=0;this.blocks=[];
+  }
+  get moving(){return this.progress!==(this.opening?1:0)}
+  get open(){return this.opening&&this.progress===1}
+  get swing(){return smooth(0,1,this.progress)*Math.PI/2}
+  get state(){
+    if(!this.room)return '';
+    if(this.moving)return this.opening?'opening':'closing';
+    return this.open?'open':'closed';
+  }
+  get target(){
+    const p=this.owner;
+    return this.moving?null:knobTarget(this.room,this.swing,p.cam,p.canvas.clientWidth,p.canvas.clientHeight);
   }
   sync(){
     const p=this.owner;
     const r=p.mode==='walk'?choose(p.world.props.rooms,...p.foot):null;
     if(this.room!==r){
-      this.room=r;this.guide=null;
+      if(!r||this.room?.id!==r.id||this.room.key!==r.key){
+        this.progress=0;this.opening=false;
+      }
+      this.room=r;
       if(r){
         const {mesh,blocks}=buildInterior(r);
         this.blocks=blocks;
@@ -85,10 +78,24 @@ export class Visit{
     }
     this.inside=!!r&&contains(r,...p.foot);
     this.near=!!r&&atDoor(r,...p.foot);
-    if(!r){this.swing=0;return}
-    const [x,z]=local(r,...p.foot);
-    const d=Math.hypot(x,Math.max(0,z-r.doorZ));
-    this.swing=(this.inside?1:1-smooth(.53,1.72,d))*Math.PI/2;
+    this.reach=0;
+    if(r){
+      const [x,z]=local(r,...p.foot);
+      this.reach=this.inside?1:1-smooth(.90,1.95,Math.hypot(x,z-r.doorZ));
+    }
+  }
+  step(dt){
+    if(this.moving)this.progress=Math.min(1,Math.max(0,this.progress+(this.opening?1:-1)*dt/.42));
+  }
+  toggle(){
+    if(!this.room||this.moving)return false;
+    if(inSwing(this.room,...this.owner.foot)){
+      this.owner.blocked?.();
+      return false;
+    }
+    this.opening=!this.opening;
+    this.owner.notify();
+    return true;
   }
   // Keep a visitor in the same local place on a moved lot. If the room
   // disappears or changes type, return to a safe public starting point.
@@ -103,45 +110,10 @@ export class Visit{
     }
     return true;
   }
-  porch(r,enter=true){
+  porch(r){
     const p=this.owner;
-    p.foot=outside(r,0,r.doorZ+1.91);p.yaw=r.yaw;p.pitch=-.14;
-    p.keys.clear();p.stick=[0,0];this.guide=null;
+    p.foot=outside(r,0,r.doorZ+1.91);p.yaw=r.yaw;p.pitch=-.19;
+    p.keys.clear();p.stick=[0,0];
     p.update('walk',r.tower?'hill':'village');
-    this.sync();
-    return !enter||this.cross();
-  }
-  cross(){
-    const p=this.owner,r=this.room;
-    if(!r||this.guide||(!this.inside&&!this.near))return false;
-    const path=doorwayPath(r,this.blocks,local(r,...p.foot),this.inside);
-    if(!path)return false;
-    const lengths=[0];
-    for(let i=1;i<path.length;i++){
-      const [x,z]=path[i];
-      lengths.push(lengths.at(-1)+Math.hypot(x-path[i-1][0],z-path[i-1][1]));
-    }
-    const turn=r.yaw+(this.inside?Math.PI:0)-p.yaw;
-    const delta=Math.atan2(Math.sin(turn),Math.cos(turn));
-    this.guide={path,lengths,age:0,yaw:p.yaw,pitch:p.pitch,delta,
-      rotate:.12+.6*Math.abs(delta)/Math.PI,leaving:this.inside};
-    p.notify();
-    return true;
-  }
-  step(dt){
-    const p=this.owner,g=this.guide;
-    if(!g)return;
-    g.age+=dt;
-    const {rotate,path,lengths}=g,turn=smooth(0,rotate,g.age);
-    p.yaw=g.yaw+turn*g.delta;
-    const total=lengths.at(-1),duration=.55+total*.31;
-    const t=smooth(rotate,rotate+duration,g.age);
-    p.pitch=g.pitch*(1-turn)+turn*(g.leaving?-.07:-.14-.055*t);
-    const d=t*total;
-    let i=1;
-    while(i<lengths.length-1&&lengths[i]<=d)i++;
-    const u=(d-lengths[i-1])/(lengths[i]-lengths[i-1]||1);
-    p.foot=path[i-1].map((a,j)=>a+(path[i][j]-a)*u);
-    if(t>=1)this.guide=null;
   }
 }

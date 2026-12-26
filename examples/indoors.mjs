@@ -31,7 +31,7 @@ for(const r of stock.values()){
 console.log(process.version,process.platform,process.arch);
 console.table(costs);
 
-let islands=0,doors=0,frames=0;
+let islands=0,doors=0,frames=0,toggles=0;
 const seeds=[4217,0,2147483647,20261226,6217,2331,816,9932,32324,89385,1552277269,245117301];
 for(const form of ['bay','cape','lagoon','ridge','sketch']){
   for(const landmark of kinds)for(const [j,seed] of seeds.entries()){
@@ -63,15 +63,38 @@ for(const form of ['bay','cape','lagoon','ridge','sketch']){
         if(key)walker.keys.delete(key);
         assert.ok(reached(),'timeout '+label);
       }
-      assert.ok(visit.porch(r),label);
-      walk(null,()=>!visit.guide&&visit.inside);
-      assert.ok(visit.cross(),label);
-      walk(null,()=>!visit.guide&&visit.near);
-      // Facing away after leaving. Back in, then walk out.
-      walk('KeyS',()=>visit.inside&&local(r,...walker.foot)[1]<.87);
-      walk('KeyW',()=>visit.near&&local(r,...walker.foot)[1]>r.doorZ+1.6);
+      function toggle(){
+        const foot=walker.foot.slice(),opened=visit.open;
+        assert.ok(visit.target,label+' knob outside view');
+        assert.ok(visit.toggle(),label);
+        walk(null,()=>!visit.moving);
+        assert.deepEqual(walker.foot,foot);
+        assert.equal(visit.open,!opened);
+        toggles++;
+      }
+      visit.porch(r);
+      walker.frame(dt);frames++;
+      for(const direction of [1,-1]){
+        let ticks=0;
+        walk('KeyW',()=>++ticks>Math.ceil(1.15/dt));
+        assert.equal(visit.state,'closed');
+        assert.ok(!visit.inside&&visit.near,label);
+        toggle();
+        walk('KeyW',()=>visit.inside&&local(r,...walker.foot)[1]<.08);
+        walker.yaw+=direction*Math.PI;
+        walker.frame(dt);frames++;
+        toggle(); // Close from the room and check that walking cannot reopen it.
+        ticks=0;
+        walk('KeyW',()=>++ticks>Math.ceil(.85/dt));
+        assert.ok(visit.inside&&!visit.open,label);
+        toggle();
+        walk('KeyW',()=>visit.near&&local(r,...walker.foot)[1]>r.doorZ+1.44);
+        walker.yaw-=direction*Math.PI;
+        walker.frame(dt);frames++;
+        toggle();
+      }
       doors++;
     }
   }
 }
-console.log({islands,doors,crossings:doors*4,frames});
+console.log({islands,doors,crossings:doors*4,toggles,frames});
