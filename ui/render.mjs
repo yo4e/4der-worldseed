@@ -1,9 +1,15 @@
-import {unit,cross,sub,dot,mul,lerp,clamp,smooth} from '../lib/geometry.mjs';
+import {seaShader} from './sea.mjs';
+import {landscapeShader} from './landscape.mjs';
+import {contactMap,meadowMesh,paintGrass} from './meadow.mjs';
+import {interiorShader} from './interior-shader.mjs';
+import {Mesh,unit,cross,sub,dot,lerp,smooth} from '../lib/geometry.mjs';
+import {vegetation} from '../lib/vegetation.mjs';
+import {bindFoliage,foliageVS,foliageFS} from './foliage.mjs';
 
 const header=`#version 300 es
 precision highp float;
 uniform vec3 eye, rightV, upV, forwardV, sun, lightX, lightY, haze, zenith, warm;
-uniform float tm, daylight, night;
+uniform float tm, daylight, night, realistic;
 uniform vec3 chamber, axes;
 vec3 roomLocal(vec3 p){
   vec3 v=p-chamber;
@@ -69,20 +75,23 @@ void main(){
   frag=vec4(tint.rgb,tint.a*(1.-smoothstep(.04,.25,r)));
 }`;
 
-const surfaceVS=header+`
+const surfaceVS=header+foliageVS+`
 layout(location=0) in vec3 pos;
 layout(location=1) in vec3 norm;
 layout(location=2) in vec4 attr;
-uniform bool depthPass;
+layout(location=3) in float surface;
+uniform bool depthPass, mirrored;
 uniform vec3 pivot;
 uniform float angle, swing;
 uniform vec3 hinge;
-out vec3 world, normal, color;
-flat out float kind;
+out vec3 world, normal, color, rest;
+flat out float kind, finish;
 void main(){
-  vec3 p=pos;
+  vec3 p=pos;rest=pos;
   color=attr.rgb/255.;
   kind=mod(attr.a,8.);
+  finish=surface;
+  setFoliage(surface);
   normal=norm;
   // The .ll wall, trim and door are still one mesh when seen from afar.
   if(attr.a>=16.&&floor(attr.a/16.)==hinge.y){
@@ -91,8 +100,12 @@ void main(){
     p.xz=hinge.xz+turn*(p.xz-hinge.xz);
     normal.xz=turn*normal.xz;
   }
-  if(kind==1. && !depthPass){
+  if((kind==1.||kind==5.) && !depthPass){
     float swing=sin(1.7*tm+p.z*.58+p.x*.24)+.32*cos(2.9*tm+p.x);
+    if(kind==5.){
+      swing*=sprigUV.y;
+      if(sprigUV.z>=4.)p.y-=sprigUV.y*.71*smoothstep(21.,39.,distance(p,eye));
+    }
     p.x+=swing*.046;
     p.z+=swing*.021;
   }
@@ -102,17 +115,19 @@ void main(){
     normal.xy=r*normal.xy;
   }
   world=p;
+  if(mirrored)p.y=-p.y;
   vec3 v=p-eye;
   float z=dot(v,forwardV);
   gl_Position=depthPass ? vec4(2.*shadowCoord(p)-1.,1.) :
     vec4(dot(v,rightV)/lens.x,dot(v,upV)/lens.y,1.0005*z-.16,z);
 }`;
-const surfaceFS=header+`
+const surfaceFS=header+foliageFS+`
 in vec3 world, normal, color;
-flat in float kind;
-uniform bool snow;
+flat in float kind, finish;
+uniform bool snow, mirrored;
 out vec4 frag;
 uniform vec3 village, dock, tower;
+uniform sampler2D contact;
 float lightFalloff(vec3 delta){
   return 1./(1.+.13*dot(delta,delta));
 }
@@ -124,23 +139,46 @@ float visibility(vec3 p,float nl){
   return .25*(texture(shade,q+vec3(d,0))+texture(shade,q-vec3(d,0))+
         texture(shade,q+vec3(-d.y,d.x,0))+texture(shade,q+vec3(d.y,-d.x,0)));
 }
+${landscapeShader}
+${interiorShader}
 void main(){
+  if(mirrored&&world.y<.015)discard;
   vec3 n=normalize(normal);
   if(dot(n,eye-world)<0.)n=-n;
+  float coverage=1.;
+  vec3 albedo=color;
+  bool leaf=kind==5., grass=leaf&&sprigUV.z>=4.;
+  if(leaf){
+    vec4 sampleLeaf=sampleFoliage();
+    if(sampleLeaf.a<(mirrored?.50:.25))discard;
+    if(!mirrored)coverage=smoothstep(.24,.74,sampleLeaf.a);
+    albedo*=sampleLeaf.rgb;
+    if(grass){
+      n=normalize(vec3(.20*n.x,1.,.20*n.z));
+      albedo*=.745;
+    }
+  }else if(kind==3.){
+    albedo=groundPaint(n);
+  }else if(realistic>.5&&(kind==0.||kind==4.)){
+    albedo=exterior(albedo,n);
+  }
   float nl=max(dot(n,sun),0.);
   float vis=visibility(world,nl);
-  float scatter=kind==1.? .38:.18;
-  float direct=(scatter+(1.-scatter)*nl)*(.10+.90*vis);
-  vec3 ambient=mix(vec3(.27,.37,.59),vec3(.59,.69,.8),daylight);
-  vec3 albedo=color;
-  if(kind==3.){
-    float seed=noise(world.xz*4.5);
-    float road=texture(heights,world.xz/136.*(216./217.)+.5).g*4.;
-    vec3 sand=snow?vec3(.7,.8,.85):vec3(.91,.76,.50);
-    albedo=mix(sand,albedo,smoothstep(.83,1.19,road+.23*(seed-.5)));
-    albedo*=.95+.07*seed+.025*noise(world.xz*19.);
+  float scatter=leaf?.51:kind==1.?.32:.13;
+  float direct=(scatter+(1.-scatter)*nl)*(.075+.925*vis);
+  vec3 ambient=mix(vec3(.27,.37,.59),mix(vec3(.59,.66,.75),vec3(.49,.56,.65),realistic),daylight);
+  vec3 c=albedo*(ambient*(.76+.24*n.y)+warm*(direct*((.66+.16*realistic)*daylight+.14)));
+  if(grass||kind==3.)c*=mix(1.,texture(contact,world.xz/136.+.5).r,.58+.37*realistic);
+  if(leaf&&!grass){
+    float back=max(0.,dot(-n,sun));
+    c+=albedo*vec3(.48,.39,.16)*vis*back*daylight;
   }
-  vec3 c=albedo*(ambient*(.74+.26*n.y)+warm*(direct*(.66*daylight+.14)));
+  if(realistic>.5&&kind==4.){
+    float facing=abs(dot(normalize(eye-world),n));
+    vec3 reflected=reflect(normalize(world-eye),n);
+    vec3 glass=mix(vec3(.16,.25,.23),haze,smoothstep(-.26,.19,reflected.y));
+    c=mix(c,glass,(.22+.35*pow(1.-facing,3.))*daylight);
+  }
   if(kind==2.)c+=color*vec3(.95,.65,.25)*(.25+1.35*night);
   if(night>0.){
     vec3 v=world-village;
@@ -148,18 +186,7 @@ void main(){
     c+=albedo*vec3(.88,.43,.105)*lights*night;
     if(kind==4.)c=mix(c,vec3(1.35,.79,.31),night);
   }
-  if(kind==6.){
-    vec3 q=roomLocal(world);
-    vec3 bulb=chamber+vec3(0.,2.05,0.)-world;
-    float lamp=clamp(dot(n,normalize(bulb)),0.,1.)/(.68+.20*dot(bulb,bulb));
-    float rim=smoothstep(0.,.45,q.y);
-    float spots=clamp(dot(n,normalize(chamber+vec3(0.,1.0,0.)-world)),0.,1.);
-    vec3 bounce=mix(vec3(.43,.36,.36),vec3(.76,.77,.79),daylight);
-    vec3 glow=mix(vec3(.89,.67,.36),vec3(.28,.19,.10),daylight);
-    c=albedo*(bounce*(.81+.19*rim+.13*spots)+glow*(lamp+.22)
-               +warm*nl*vis*daylight*.33);
-    c*=.975+.045*noise(q.xz*12.+q.y*5.);
-  }
+  if(kind==6.)c=shadeRoom(albedo,n,vis,nl);
   if(kind==7.){
     vec3 v=normalize(eye-world);
     float shine=pow(max(0.,dot(n,normalize(v+.48*upV-.32*rightV))),9.);
@@ -167,11 +194,11 @@ void main(){
   }
   c*=.89+.11*smoothstep(-.05,1.4,world.y);
   float d=length(world-eye);
-  float fog=1.-exp(-.000008*d*d);
+  float fog=1.-exp(-.000007*d*d-realistic*.0018*min(d,38.));
   c=mix(c,haze,min(.72,fog));
   vec3 bright=max(vec3(0.),c-.81);
   c=min(vec3(.81),c)+.19*(1.-exp(-bright/.19));
-  frag=vec4(c,1.);
+  frag=vec4(c,coverage);
 }`;
 const screenVS=header+`
 out vec3 direction;
@@ -184,75 +211,7 @@ const screenFS=header+`
 in vec3 direction;
 out vec4 frag;
 uniform bool snow;
-float clouds(vec2 p){
-  return .58*noise(p)+.26*noise(2.33*p)+.12*noise(5.2*p)+.04*noise(10.9*p);
-}
-vec3 sky(vec3 v){
-  float s=clamp(dot(v,sun),0.,1.);
-  vec3 c=mix(haze,zenith,smoothstep(-.08,.65,v.y));
-  vec2 uv=v.xz/max(.04,v.y+.035);
-  float star=hash(floor(uv*145.));
-  c+=night*smoothstep(.996,1.,star)*.8;
-  if(v.y>0.){
-    vec2 cloud=uv*.87+vec2(tm*.009,0.);
-    float a=clouds(cloud);
-    vec3 cloudCol=mix(haze*.73,vec3(1.,.98,.91)*(.23+.77*daylight),smoothstep(.49,.69,a));
-    c=mix(c,cloudCol,smoothstep(.51,.65,a)*smoothstep(0.,.16,v.y)*.84);
-  }
-  c+=warm*(pow(s,14.)*.14+pow(s,120.)*.42+smoothstep(.9984,.99896,s)*.8);
-  float band=atan(v.z,v.x)*5.;
-  for(int i=0;i<2;i++){
-    float f=float(i);
-    float ridge=clouds(vec2(band,7.8+f*2.))-0.3;
-    float h=ridge*(.31-.10*f)-.014;
-    float pine=.004*hash(vec2(floor(band*98.),f));
-    vec3 m=mix(haze,vec3(.13,.33,.42)*(.32+.68*daylight),.37+.26*f);
-    if(snow && v.y>h*.66+.018)m=mix(m,haze,.55);
-    c=mix(c,m,1.-smoothstep(h+pine,h+pine+.003,v.y));
-  }
-  return c;
-}
-float level(vec2 pos){
-  vec2 uv=pos/136.*(216./217.)+.5;
-  return (texture(heights,uv).r-.5)*12.;
-}
-void main(){
-  vec3 v=normalize(direction);
-  float d=-eye.y/min(v.y,-.00001);
-  vec3 c;
-  gl_FragDepth=1.;
-  if(v.y>=-.003 || d>500.){
-    c=sky(v);
-  }else{
-    vec3 p=eye+v*d;
-    vec2 q=p.xz;
-    float h=level(q);
-    float w=noise(q*.32+vec2(.09*tm,.06*tm));
-    float ripple=noise(q*vec2(.56,2.7)+vec2(.45*w,-.51*tm));
-    float shore=-h+.19*w;
-    vec3 deep=vec3(.055,.39,.58), shelf=vec3(.075,.705,.735), shallow=vec3(.58,.897,.785);
-    c=mix(shallow,shelf,smoothstep(.05,1.56,shore));
-    c=mix(c,deep,smoothstep(1.,4.95,shore+.58*w));
-    c*=.94+.105*w+.052*ripple;
-    float foam=1.-smoothstep(.07,.17,abs(shore-.19-.09*sin(tm*1.55+w*7.+ripple)));
-    foam+=.38*(1.-smoothstep(.01,.09,abs(shore-.53-.18*cos(tm*1.7+w*9.))));
-    foam*=smoothstep(.14,.56,ripple+w*.31);
-    c=mix(c,vec3(.94,1.,.93),min(foam,.95));
-    c*=mix(vec3(.22,.37,.55),vec3(1.),daylight);
-    vec3 sh=shadowCoord(p);
-    if(all(lessThan(abs(sh-.5),vec3(.495))))c*=.77+.23*texture(shade,sh);
-    vec3 wave=normalize(vec3(.14*(w-.5),1.,.17*(ripple-.5)));
-    vec3 reflected=reflect(v,wave);
-    float k=max(0.,dot(reflected,sun));
-    c=mix(c,haze,.46*pow(1.+v.y,3.));
-    c+=warm*(pow(k,150.)*.74+pow(k,14.)*.15+smoothstep(.88,.98,ripple)*.29);
-    c=mix(c,haze,smoothstep(120.,500.,d)*.84);
-    if(d>340.)c=mix(c,sky(v),smoothstep(360.,500.,d));
-    float z=dot(p-eye,forwardV);
-    gl_FragDepth=clamp(1.00025-.08/z,0.,1.);
-  }
-  frag=vec4(c,1.);
-}`;
+${seaShader}`;
 
 function program(gl,vs,fs){
   const p=gl.createProgram();
@@ -303,10 +262,17 @@ export class Painter{
     const gl=this.gl=canvas.getContext('webgl2',{alpha:false,antialias:true,preserveDrawingBuffer:true});
     if(!gl) throw Error('この表示には WebGL 2 が必要です。');
     this.body=program(gl,surfaceVS,surfaceFS);
-    this.depth=program(gl,surfaceVS,header+'out vec4 f;void main(){f=vec4(1.);}');
+    this.depth=program(gl,surfaceVS,header+foliageFS+`
+      flat in float kind;
+      out vec4 f;
+      void main(){
+        if(kind==5.&&sampleFoliage().a<.5)discard;
+        f=vec4(1.);
+      }`);
     this.sky=program(gl,screenVS,screenFS);
     this.drift=program(gl,driftVS,driftFS);
     this.models=new Map();
+    this.realistic=false;
     this.shadowSize=2048;
     this.shadow=gl.createTexture();
     gl.activeTexture(gl.TEXTURE1);
@@ -327,6 +293,9 @@ export class Painter{
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
   }
   set(name,mesh){
+    if(name==='plants')this.drop('canopy');
+    if(name==='houses'){this.drop('meadow');this.drop('tufts')}
+    if(name==='houses'||name==='plants')this.contactDirty=true;
     const gl=this.gl;
     let item=this.models.get(name);
     if(!item){
@@ -337,11 +306,44 @@ export class Painter{
     gl.bindBuffer(gl.ARRAY_BUFFER,item.vbo);
     gl.bufferData(gl.ARRAY_BUFFER,mesh.bytes,gl.STATIC_DRAW);
     item.count=mesh.size*3;
-    for(let i=0;i<3;i++)gl.enableVertexAttribArray(i);
+    for(let i=0;i<4;i++)gl.enableVertexAttribArray(i);
     gl.vertexAttribPointer(0,3,gl.FLOAT,false,20,0);
     gl.vertexAttribPointer(1,3,gl.BYTE,true,20,12);
     gl.vertexAttribPointer(2,4,gl.UNSIGNED_BYTE,false,20,16);
+    gl.vertexAttribPointer(3,1,gl.UNSIGNED_BYTE,false,20,15);
     gl.bindVertexArray(null);this.dirty=true;
+  }
+  // Switching reuses the existing lots, height grid, routes and camera.
+  // Cache each plant variant until a source layer is actually replaced.
+  setStyle(realistic,world){
+    if(this.contactDirty){
+      const gl=this.gl,{n,pixels}=contactMap(world);
+      gl.activeTexture(gl.TEXTURE5);
+      this.contact??=gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D,this.contact);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,n,n,0,gl.RED,gl.UNSIGNED_BYTE,pixels);
+      gl.activeTexture(gl.TEXTURE0);
+      this.contactDirty=false;
+    }
+    if(!realistic&&!this.models.has('tufts'))this.set('tufts',meadowMesh(world,false));
+    if(realistic&&!this.models.has('canopy')){
+      if(!this.atlasReady){
+        bindFoliage(this.gl,2,paintGrass);
+        this.atlasReady=true;
+      }
+      const mesh=new Mesh(120000);
+      vegetation(mesh,world.island,world.book.recipe,world.trees,world.detail,true);
+      this.set('canopy',mesh);
+    }
+    if(realistic&&!this.models.has('meadow'))this.set('meadow',meadowMesh(world));
+    if(this.realistic!==realistic)this.dirty=true;
+    this.realistic=realistic;
+  }
+  visible(name){
+    if(name==='plants'||name==='tufts')return !this.realistic;
+    if(name==='canopy'||name==='meadow')return this.realistic;
+    return true;
   }
   drop(name){
     const item=this.models.get(name);
@@ -349,11 +351,39 @@ export class Painter{
     this.gl.deleteBuffer(item.vbo);this.gl.deleteVertexArray(item.vao);
     this.models.delete(name);this.dirty=true;
   }
-  terrain({mesh,tex,resolution}){
+  terrain({mesh,tex,resolution,slopes}){
     const gl=this.gl;
     gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,resolution,resolution,0,gl.RG,gl.UNSIGNED_BYTE,tex);
+    gl.activeTexture(gl.TEXTURE3);
+    this.slopes??=gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D,this.slopes);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,resolution,resolution,0,gl.RG,gl.UNSIGNED_BYTE,slopes);
+    gl.activeTexture(gl.TEXTURE0);
     this.set('ground',mesh);
+  }
+  // One low-resolution planar reflection of the live scene. A transparent
+  // texel means the water reflects the sky. No readback or second world.
+  reflectionTarget(w,h){
+    const gl=this.gl;
+    this.reflection??={fb:gl.createFramebuffer(),color:gl.createTexture(),z:gl.createRenderbuffer()};
+    const target=this.reflection;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,target.fb);
+    gl.viewport(0,0,w,h);
+    if(target.w===w&&target.h===h)return;
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D,target.color);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])
+      gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,target.color,0);
+    gl.bindRenderbuffer(gl.RENDERBUFFER,target.z);
+    gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,target.z);
+    gl.activeTexture(gl.TEXTURE0);
+    target.w=w;target.h=h;
   }
   render(camera,hour,t,snow,pivot,spin=-14,season="summer",sites=null,room=null,swing=0){
     const gl=this.gl, c=this.canvas;
@@ -361,7 +391,8 @@ export class Painter{
     const w=Math.max(1,Math.round(c.clientWidth*ratio)),h=Math.max(1,Math.round(c.clientHeight*ratio));
     if(c.width!==w||c.height!==h){c.width=w;c.height=h}
     if(this.swing!==swing){this.dirty=true;this.swing=swing}
-    const frame={...camera,...lighting(hour),tm:t,swing,
+    const climate=['spring','summer','autumn','winter'].indexOf(season);
+    const frame={screenSize:[w,h],seasonIndex:climate,...camera,...lighting(hour),tm:t,swing,realistic:+this.realistic,
       hinge:room?[room.hinge[0],room.index,room.hinge[1]]:[0,0,0],
       chamber:room?[room.x,room.floor,room.z]:[0,0,0],
       axes:room?[room.c,room.s,room.radius]:[0,0,0]};
@@ -379,15 +410,22 @@ export class Painter{
         else if(v.length===3)gl.uniform3fv(u[k],v);
         else if(v.length===2)gl.uniform2fv(u[k],v);
       }
+      if(u.contact)gl.uniform1i(u.contact,5);
+      if(u.mirror)gl.uniform1i(u.mirror,4);
+      if(u.slopes)gl.uniform1i(u.slopes,3);
       if(u.shade)gl.uniform1i(u.shade,1);
+      if(u.sprigs)gl.uniform1i(u.sprigs,2);
       if(u.snow)gl.uniform1i(u.snow,+snow);
     };
-    const geometry=(prog,depth)=>{
+    const geometry=(prog,depth,mirrored=false)=>{
       prepare(prog);
       gl.uniform1i(prog.u.depthPass,+depth);
+      gl.uniform1i(prog.u.mirrored,+mirrored);
       gl.uniform3fv(prog.u.pivot,pivot||[0,0,0]);
       for(const [name,m] of this.models){
-        if(!m.count)continue;
+        if(!m.count||!this.visible(name))continue;
+        // Blade shadows would alias below the shadow texel size (6.6 cm).
+        if(name==='meadow'&&(depth||mirrored||camera.eye[1]>48))continue;
         gl.uniform1f(prog.u.angle,name==='rotor'&&pivot?t*spin*Math.PI/180:0);
         gl.bindVertexArray(m.vao);gl.drawArrays(gl.TRIANGLES,0,m.count);
       }
@@ -403,11 +441,18 @@ export class Painter{
       gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     }
+    if(this.realistic){
+      this.reflectionTarget(Math.ceil(w/3),Math.ceil(h/3));
+      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      geometry(this.body,false,true);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    }
     gl.viewport(0,0,w,h);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     prepare(this.sky);gl.drawArrays(gl.TRIANGLES,0,3);
+    if(this.realistic)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     geometry(this.body,false);
-    const climate=['spring','summer','autumn','winter'].indexOf(season);
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     if(climate!==1 || frame.night>.1){
       prepare(this.drift);
       gl.uniform1i(this.drift.u.climate,climate);
@@ -418,5 +463,5 @@ export class Painter{
       gl.depthMask(true);gl.disable(gl.BLEND);
     }
   }
-  get triangles(){return [...this.models.values()].reduce((n,m)=>n+m.count/3,0)}
+  get triangles(){return [...this.models].reduce((n,[name,m])=>n+(this.visible(name)?m.count/3:0),0)}
 }

@@ -16,6 +16,11 @@
   <div class="divider"></div>
   <span id="title"></span>
   <div class="stretch"></div>
+  <div id="styles" role="group" aria-label="島の描画モード">
+   <button id="lowpoly" data-i="facet" aria-pressed="true" title="ローポリで見る">Low-poly</button>
+   <button id="realistic" data-i="landscape" aria-pressed="false" title="写実的に見る">Realistic</button>
+  </div>
+  <div class="stretch"></div>
   <span id="status"></span>
   <button id="undo" title="元に戻す" aria-label="元に戻す" data-i="undo"></button>
   <button id="redo" title="やり直す" aria-label="やり直す" data-i="redo"></button>
@@ -167,6 +172,8 @@
 <dialog id="guide">
  <div class="heading"><h2>ひとつの種から、歩ける島へ</h2><button class="close" data-i="close" aria-label="閉じる"></button></div>
  <p>Worldseed は4der向けの独立した実験プロトタイプです。種の番号と地形を変えると、港と村、白樺の庭、海の見える丘を置き直し、歩ける道を引きます。</p>
+ <h3>同じ景色を見比べる</h3>
+ <p>「Low-poly」は面と色で描く島。「Realistic」では木々の葉や波、木材のきめまで描きます。散歩中も家の中でも、その場で切り替えられます。表示の選択は島の記録に含まれず、ページを開くと Low-poly で始まります。</p>
  <h3>扉を開ける</h3><p>村の3軒と丘の建物の1階に入れます。自分で歩いて玄関に近づくか、左上の「玄関へ」で行き先を選んでください。ノブをタップまたはクリックし、自分で歩いて扉をくぐります。内側からも同じ操作で開閉できます。玄関と室内では E キーも使えます。</p>
  <h3>島を描く</h3><p>「世界」→「ひと筆で島を描く」で地図に線を引くと、その線を中心に陸地が育ちます。線は中央に寄せて大きさをそろえます。手描きの島では共有リンクにもこの線が入ります。</p>
  <h3>場所を探す</h3><p>「海辺の村と静かな庭」と入力すると、希望に合う候補を実際に生成して比較できます。「建物」の工房ではオリジナルの造形も持ち込めます。</p>

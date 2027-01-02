@@ -17,9 +17,9 @@ function treesAt(island) {
   }));
 }
 
-function build(island, recipe, trees, detail=false) {
-  const mesh = new Mesh(detail ? 95000 : 60000);
-  const stats = vegetation(mesh, island, recipe, trees, detail);
+function build(island, recipe, trees, detail=false, realistic=false) {
+  const mesh = new Mesh(realistic ? 180000 : detail ? 95000 : 60000);
+  const stats = vegetation(mesh, island, recipe, trees, detail, realistic);
   return {mesh,stats};
 }
 
@@ -58,8 +58,10 @@ test('Woodland · all four coasts leave roads, sites and the sightline clear of 
     const sink = {tri(a,b,c,_color,kind=0) {
       if (kind===0) { check(a); check(b); check(c); }
     }};
-    const stats = vegetation(sink,land,recipe,[]);
-    assert.ok(stats.count>0 && stats.rocks>0 && stats.shrubs>0);
+    for(const realistic of [false,true]){
+      const stats = vegetation(sink,land,recipe,[],false,realistic);
+      assert.ok(stats.count>0 && stats.rocks>0 && stats.shrubs>0);
+    }
   }
 });
 
@@ -100,15 +102,15 @@ test('Vegetation · regenerate the same buffers after detail changes, even with 
   assert.deepEqual(revisited.mesh.bytes,first.mesh.bytes);
 });
 
-test('Garden · every branch ring is centred on the saved skeleton at both resolutions', () => {
+test('Garden · every branch ring is centred on the saved skeleton at both resolutions and styles', () => {
   // Test the geometry actually sent to mesh.tri before conversion to float32.
   const trees = treesAt(bay), branches = trees.flatMap(t=>birchParts(t));
-  for (const detail of [false,true]) {
+  for (const detail of [false,true]) for (const realistic of [false,true]) {
     const faces = [], sides = detail ? 6 : 3;
     const sink = {tri(a,b,c,color,kind=0) {
       if (color===0x9b8670 && kind===0) faces.push([a,b,c]);
     }};
-    vegetation(sink,empty,base,trees,detail);
+    vegetation(sink,empty,base,trees,detail,realistic);
     let first = 0;
     for (const {path} of branches) {
       for (let segment=1; segment<path.length; segment++) {
@@ -124,6 +126,45 @@ test('Garden · every branch ring is centred on the saved skeleton at both resol
       }
     }
     assert.equal(first,faces.length);
+  }
+});
+
+test('Realistic · same stand, rocks, understory and garden; distinct deterministic leaf meshes', () => {
+  const trees = treesAt(bay);
+  // All original woodland trunks and rocks remain, in order. Detailed
+  // needles and extra twig geometry can occur between the same faces.
+  function checkFixedFaces(low,real){
+    let j=0;
+    for(let i=0;i<low.length;i+=60){
+      if(low[i+19]!==0)continue;
+      while(j<real.length && (real[j+19]!==0 ||
+        Buffer.compare(low.subarray(i,i+60),real.subarray(j,j+60))!==0)) j+=60;
+      assert.ok(j<real.length,'missing woodland or rock face '+i/60);
+      j+=60;
+    }
+  }
+  for (const season of ['spring','summer','autumn','winter']) {
+    const recipe = {...base,season,density:1};
+    const low = build(bay,recipe,trees);
+    const {mesh,stats} = build(bay,recipe,trees,false,true);
+    const detail = build(bay,recipe,trees,true,true);
+    assert.deepEqual(stats,low.stats);
+    assert.deepEqual(detail.stats,stats);
+    checkFixedFaces(build(bay,recipe,[]).mesh.bytes,mesh.bytes);
+    assert.ok(mesh.size>low.mesh.size && mesh.size<detail.mesh.size && detail.mesh.size<190000);
+    // Every triangle samples exactly one texture layer with independent UV corners.
+    const layers=new Set(), tags=new Set(), b=mesh.bytes;
+    for(let i=0;i<b.length;i+=60){
+      if(b[i+19]===0)tags.add(b[i+15]);
+      if(b[i+19]!==5)continue;
+      const a=b[i+15],c=b[i+35],d=b[i+55];
+      assert.equal(a>>2,c>>2);assert.equal(c>>2,d>>2);
+      assert.ok(a!==c && c!==d && a!==d);
+      layers.add(a>>2);
+    }
+    assert.deepEqual(tags,new Set([6,7]));
+    assert.deepEqual(layers,new Set([0,1,2,3]));
+    assert.deepEqual(build(bay,recipe,trees,false,true).mesh.bytes,mesh.bytes);
   }
 });
 

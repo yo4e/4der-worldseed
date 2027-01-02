@@ -1,4 +1,5 @@
 import {roomNames} from '../lib/rooms.mjs';
+import {buildInterior} from '../lib/interior.mjs';
 import {drawingControls} from './drawing.mjs';
 import {searchControls,workshopControls} from './workshop.mjs';
 import {readWishes} from '../lib/search.mjs';
@@ -28,7 +29,8 @@ window.addEventListener('hashchange',()=>location.reload());
 const deskMode=params.get('demo')==='desk'&&!token;
 const drawMode=params.has('draw')&&!token&&!deskMode;
 const houseMode=params.get('demo')==='house'&&!token&&!drawMode;
-const shared=params.get('island')||deskMode||drawMode||houseMode;
+const walkMode=params.get('demo')==='walk'&&!token&&!drawMode;
+const shared=params.get('island')||deskMode||drawMode||houseMode||walkMode;
 if(token)history.replaceState(null,'',location.pathname);
 const undo=[],redo=[];
 let works,showSearch,world,painter,explorer,active='world',busy=false,stopped=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -69,12 +71,16 @@ async function poll(){
     install(w);toast('Partner から島の変更が届きました　v'+latest.revision);
   }catch{ $('status').textContent='Partner 再接続中' }
 }
-function install(w){
-  const old=world;
-  if(old)$('toast').hidden=true;
+function upload(w,realistic=painter.realistic){
   for(const [name,mesh] of Object.entries(w.uploads)){
     if(name==='ground')painter.terrain(mesh);else painter.set(name,mesh);
   }
+  painter.setStyle(realistic,w);
+}
+function install(w){
+  const old=world;
+  if(old)$('toast').hidden=true;
+  upload(w);
   // WebGL now owns vertex data. Drop CPU buffers and superseded level of detail.
   if(Object.keys(w.uploads).length)lastBuild=w.generation;
   w.uploads={};world=w;
@@ -140,6 +146,18 @@ function slider(k,v){
 const groups={form:'forms',season:'seasons',landmark:'landmarks',roof:'roofs',extra:'extras',grove:'groves'};
 function setupControls(){
   icons();
+  // The view is deliberately outside the book, history, link and Partner patch.
+  // Don't call install/sync here: they also reset pending edits and slider previews.
+  for(const id of ['lowpoly','realistic'])$(id).onclick=()=>{
+    const realistic=id==='realistic';
+    if(!world||painter.realistic===realistic)return;
+    try{
+      painter.setStyle(realistic,world);
+      option($('lowpoly'),null,!realistic);
+      option($('realistic'),null,realistic);
+      syncMetrics();dirty=true;
+    }catch(e){error(e)}
+  };
   for(const [k,id] of Object.entries(groups)){
     for(const [v,text] of Object.entries(names[k])){
       if(k==='form'&&v==='sketch')continue;
@@ -453,10 +471,14 @@ function showPatch(patch){
 }
 const example=()=>({base:world.book.revision,set:{hour:21,season:'autumn',extra:'orrery'}});
 function syncCode(){
-  const {book,props,island}=world;
+  const {book}=world;
   $('revision').textContent='v'+book.revision;
   $('clearOps').hidden=!book.ops.length;
   if(!codeDraft)$('patch').value=JSON.stringify(example(),null,2);
+  syncMetrics();
+}
+function syncMetrics(){
+  const {book,props,island}=world;
   $('metrics').replaceChildren();
   const rows=[
     ['設定の UTF-8',fmt(bytes(book.recipe))+' B'],['建物・空の Little L',fmt(bytes(world.source))+' B'],
@@ -545,7 +567,7 @@ function drawMap(cam){
   g.restore();
 }
 function frame(now){
-  if(document.hidden){baseTime=now;requestAnimationFrame(frame);return}
+  if(document.hidden||painter.gl.isContextLost()){baseTime=now;requestAnimationFrame(frame);return}
   const dt=Math.min((now-baseTime)/1000,.1);
   // Capped redraw while idle. Frozen stills render only on camera, input or size changes.
   const travel=explorer.visit.moving||explorer.mode==='tour'||explorer.keys.size||explorer.stick.some(Boolean);
@@ -560,6 +582,7 @@ function frame(now){
     const next=materialize(world.book,world,detail);
     painter.set('plants',next.uploads.plants);
     world.flora=next.flora;world.detail=detail;
+    painter.setStyle(painter.realistic,world);
     lastBuild=next.generation;syncCode();
   }
   const r=world.book.recipe;
@@ -584,7 +607,17 @@ async function start(){
   for(const event of ['wheel','pointerdown','pointermove','pointerup'])canvas.addEventListener(event,e=>{if(event!=='pointermove'||e.buttons)dirty=true});
   new ResizeObserver(()=>{dirty=true}).observe(canvas);
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('loading').hidden=false;$('loading').textContent='描画の復旧を待っています…'});
-  canvas.addEventListener('webglcontextrestored',()=>{painter=new Painter(canvas);install(materialize(world.book));$('loading').hidden=true});
+  canvas.addEventListener('webglcontextrestored',()=>{
+    const {realistic}=painter;
+    painter=new Painter(canvas);
+    // Refill GPU buffers only. The old Visit, pending edits and save are live.
+    if(world){
+      upload(materialize(world.book,null,world.detail),realistic);
+      if(explorer.visit.room)painter.set('interior',buildInterior(explorer.visit.room).mesh);
+      dirty=true;
+    }
+    $('loading').hidden=true;
+  });
   setupControls();
   const tools={getWorld:()=>world,set,node,button,commit,explorer,toast};
   works=workshopControls(tools);
@@ -593,7 +626,7 @@ async function start(){
   let book=blank();
   if(token)book={...await request(),notes:[]};
   else if(deskMode)book=deskExample();
-  else if(drawMode||houseMode)book=blank();
+  else if(drawMode||houseMode||walkMode)book=blank();
   else if(shared){
     try{book=blank(JSON.parse(shared))}catch{toast('リンクの設定が無効です。初期の島を表示します。',true)}
   }else{
@@ -610,6 +643,12 @@ async function start(){
   tab(deskMode?'notes':'world');if(deskMode){if(!$('memo').value)selectNoteTarget(7);works.focus('port')}$('loading').hidden=true;
   if(drawMode)$('openInk').click();
   if(houseMode&&world.props.rooms.length)explorer.visit.porch(world.props.rooms[0]);
+  if(walkMode){
+    // A reachable stop on the default island, looking from Lumi to the mill.
+    const {x,z}=world.island.sites.garden;
+    explorer.walk('garden');
+    explorer.foot=[x-1.46,z-.54];explorer.yaw=.80;explorer.pitch=-.087;
+  }
   if(token)setInterval(poll,900);
   requestAnimationFrame(frame);
 }
